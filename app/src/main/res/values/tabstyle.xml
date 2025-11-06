@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="TabStyle">
+        <item name="tabGravity">fill</item><!--tab对齐方式，fill 填充整个-->
+        <item name="tabIndicatorFullWidth">false</item> <!--指示器不会占据tab整个宽度-->
+       <item name="tabMode">fixed</item><!--tab的数量固定-->
+        <item name="tabTextAppearance">@style/Widget.AppCompat.Light.ActionBar.TabText</item><!--设置文本样式-->
+       <item name="tabTextColor">@color/black</item><!--未选中文本颜色-->
+        <item name="android:textSize">@dimen/tab_size</item>
+        <item name="tabSelectedTextColor">#FFCC80</item><!--选中文本颜色-->
+    </style>
+    <dimen name="tab_size">18sp</dimen>
+</resources>

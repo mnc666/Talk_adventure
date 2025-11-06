@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@android:color/transparent">
+    <TextView
+        android:layout_marginTop="8dp"
+        android:id="@+id/item1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+       android:padding="16dp"
+        android:textSize="18sp"
+        android:text="当时，他的心情很好，面对这一派生机勃勃，情不自禁，写下这一首即景小诗。"
+        android:textColor="@color/black"
+        android:background="@drawable/cardimgty"/>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+        <TextView
+            android:layout_marginTop="8dp"
+            android:id="@+id/imageitem"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="译"
+            android:textColor="@color/black"
+            android:padding="8dp"
+            android:layout_marginLeft="20dp"
+            android:textStyle="bold"
+            android:textSize="18sp"
+            android:background="@drawable/worldimagbg"
+            />
+    </LinearLayout>
+    <TextView
+        android:layout_marginTop="8dp"
+        android:id="@+id/item2"
+        android:textSize="18sp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="16dp"
+        android:text="当时，他的心情很好，面对这一派生机勃勃，情不自禁，写下这一首即景小诗。"
+        android:textColor="@color/black"
+        android:background="@drawable/cardimgty"/>
+</LinearLayout>

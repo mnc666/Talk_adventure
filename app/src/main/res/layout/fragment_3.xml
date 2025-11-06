@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    tools:context=".ui.fragment3.Fragment3">
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+        <de.hdodenhof.circleimageview.CircleImageView
+            android:id="@+id/image1"
+            android:layout_width="88dp"
+            android:layout_height="88dp"
+            android:scaleType="centerCrop"
+            android:layout_marginTop="80dp"
+            android:layout_gravity="center"
+            android:layout_alignParentTop="true"
+            android:layout_centerInParent="true"
+            android:src="@drawable/maincardbg" />
+        <ImageButton
+            android:id="@+id/setting"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_alignParentRight="true"
+            android:layout_marginTop="48dp"
+            android:layout_marginRight="32dp"
+            android:elevation="8dp"
+            android:background="@drawable/fixty"
+            android:src="@drawable/fix1" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:id="@+id/text1"
+            android:text="小拜拜"
+            android:textStyle="bold"
+            android:textSize="20sp"
+            android:layout_marginTop="180dp"
+            android:layout_gravity="center"
+            android:layout_alignParentTop="true"
+            android:layout_centerInParent="true"
+            android:textAlignment="center"/>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:id="@+id/text2"
+            android:text="事常与人违，事总在人为"
+            android:textSize="16sp"
+            android:textColor="#878383"
+            android:layout_marginTop="208dp"
+            android:layout_gravity="center"
+            android:layout_alignParentTop="true"
+            android:layout_centerInParent="true"
+            android:textAlignment="center"/>
+        <com.google.android.material.tabs.TabLayout
+            android:background="#0000"
+            android:layout_margin="8dp"
+            app:tabTextAppearance="@style/TabStyle"
+            android:layout_width="240dp"
+            android:layout_height="wrap_content"
+            android:layout_below="@id/text2"
+            android:layout_alignParentLeft="true"
+            app:tabSelectedTextColor="#FFE0B2"
+            android:id="@+id/tabLayout" />
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/viewPager"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_below="@+id/tabLayout"
+            android:orientation="horizontal" />
+    </RelativeLayout>
+</LinearLayout>

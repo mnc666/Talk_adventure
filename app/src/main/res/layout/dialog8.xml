@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="300dp"
+    android:layout_height="300dp"
+    android:background="@drawable/imgbtty"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <RelativeLayout
+        android:layout_width="240dp"
+        android:layout_height="240dp">
+        <com.airbnb.lottie.LottieAnimationView
+            android:id="@+id/dialog_button11"
+            android:layout_marginTop="10dp"
+            android:layout_width="300dp"
+            android:layout_height="300dp"
+            app:lottie_rawRes="@raw/balloon"
+            android:scaleType="fitCenter"
+            tools:ignore="SpeakableTextPresentCheck" />
+        <TextView
+            android:id="@+id/dialog_content11"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="16dp"
+            android:layout_marginRight="16dp"
+            android:layout_centerInParent="true"
+            android:layout_alignParentBottom="true"
+            android:layout_marginBottom="60dp"
+            android:textAlignment="center"
+            android:text="content"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="@color/black"
+            android:padding="8dp"
+            android:background="@drawable/imgbtty1"
+            android:paddingBottom="8dp" />
+    </RelativeLayout>
+</LinearLayout>
