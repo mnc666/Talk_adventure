@@ -1,0 +1,16 @@
+.gradle/
+.idea/
+local.properties
+**/build/
+*.iml
+*.jks
+*.keystore
+.kotlin/
+**/__pycache__/
+**/.venv/
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
