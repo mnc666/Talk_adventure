@@ -1,0 +1,16 @@
+{
+  "level":"BASIC",
+  "english":"A cup of tea, a cup.",
+  "chinese":"一杯茶，一个杯子。",
+  "words":[
+    {"text":"A","occurrence":1,"meaningZh":"一","lemma":"a","pos":"article","senseKey":"indefinite"},
+    {"text":"cup","occurrence":1,"meaningZh":"一杯的量","lemma":"cup","pos":"noun","senseKey":"measure"},
+    {"text":"of","occurrence":1,"meaningZh":"装有","lemma":"of","pos":"preposition","senseKey":"content"},
+    {"text":"tea","occurrence":1,"meaningZh":"茶","lemma":"tea","pos":"noun","senseKey":"beverage"},
+    {"text":"a","occurrence":2,"meaningZh":"一个","lemma":"a","pos":"article","senseKey":"indefinite"},
+    {"text":"cup","occurrence":2,"meaningZh":"杯子","lemma":"cup","pos":"noun","senseKey":"vessel"}
+  ],
+  "phrases":[
+    {"text":"A cup of","occurrence":1,"meaningZh":"一杯","lemma":"a cup of","pos":"phrase","senseKey":"measure"}
+  ]
+}

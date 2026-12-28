@@ -1,0 +1,82 @@
+package com.englishwei.app.data
+
+import androidx.room.withTransaction
+import com.englishwei.app.domain.validateTimes
+import java.io.File
+import javax.inject.Inject
+
+class Videos @Inject constructor(val db: EnglishDatabase) {
+    private val dao = db.practice()
+
+    suspend fun save(scene: String, file: File, duration: Long) = db.withTransaction {
+        check(file.length() > 0 && duration > 0 && db.store().get(scene)?.step == Step.COMPLETE)
+        val id = file.nameWithoutExtension
+        dao.add(MediaAsset(id, "videos/$id.mp4", file.length(), "video/mp4"))
+        dao.add(VideoEntry(id, scene, id, duration))
+    }
+
+    suspend fun consent(id: String, allow: Boolean) = db.withTransaction {
+        val v = requireNotNull(dao.video(id))
+        if ((v.consentAt != null) == allow) return@withTransaction
+        val revision = v.revision + 1
+        val cues = dao.cues(id)
+        dao.cancelAll(id)
+        val state = when {
+            !allow -> "LOCAL"
+            cues.isEmpty() -> "PENDING"
+            else -> "READY"
+        }
+        dao.update(v.copy(consentAt = if (allow) System.currentTimeMillis() else null,
+            revision = revision, captionState = state))
+        if (allow && cues.isEmpty()) dao.add(PendingJob(type = "ASR", owner = id, targetId = id, revision = revision))
+        if (allow) cues.filter { it.chinese.isBlank() }.forEach { translate(it) }
+    }
+
+    private suspend fun translate(cue: CaptionCue) {
+        dao.add(PendingJob(type = "TRANSLATE", owner = cue.videoId,
+            targetId = cue.videoId + "/" + cue.ordinal, revision = cue.revision))
+    }
+
+    suspend fun applyCues(job: PendingJob, lines: List<CaptionCue>) = db.withTransaction {
+        val v = dao.video(job.owner) ?: return@withTransaction
+        if (v.consentAt == null || v.revision != job.revision || dao.job(job.id) != job) return@withTransaction
+        require(lines.isNotEmpty() && dao.cues(v.id).isEmpty())
+        var previous = 0L
+        lines.forEachIndexed { i, line ->
+            require(line.english.isNotBlank() && line.videoId == v.id && line.ordinal == i)
+            require(validateTimes(line.startMs, line.endMs, v.durationMs, previous))
+            previous = line.endMs
+            dao.add(line)
+            translate(line)
+        }
+        dao.update(v.copy(captionState = "READY"))
+        dao.finish(job.id)
+    }
+
+    suspend fun edit(cue: CaptionCue) = db.withTransaction {
+        val video = requireNotNull(dao.video(cue.videoId))
+        val lines = dao.cues(cue.videoId)
+        val old = lines[cue.ordinal]
+        require(old.revision == cue.revision && cue.english.isNotBlank())
+        require(validateTimes(cue.startMs, cue.endMs, video.durationMs,
+            lines.getOrNull(cue.ordinal - 1)?.endMs ?: 0L,
+            lines.getOrNull(cue.ordinal + 1)?.startMs ?: video.durationMs))
+        val changed = cue.english != old.english
+        val manual = cue.chinese != old.chinese && cue.chinese.isNotBlank()
+        val updateText = changed || cue.chinese != old.chinese
+        val next = cue.copy(edited = true, revision = if (updateText) old.revision + 1 else old.revision,
+            chinese = if (manual) cue.chinese else if (updateText) "" else old.chinese)
+        dao.update(next)
+        if (updateText) {
+            dao.cancel(cue.videoId + "/" + cue.ordinal)
+            if (video.consentAt != null && next.chinese.isBlank()) translate(next)
+        }
+    }
+
+    suspend fun translated(job: PendingJob, text: String) = db.withTransaction {
+        if (dao.job(job.id) != job || dao.video(job.owner)?.consentAt == null) return@withTransaction
+        val cue = dao.cues(job.owner).getOrNull(job.targetId.substringAfterLast('/').toInt())
+        if (cue != null && cue.revision == job.revision) dao.update(cue.copy(chinese = text))
+        dao.finish(job.id)
+    }
+}

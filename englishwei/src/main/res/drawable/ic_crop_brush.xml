@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp" android:height="64dp"
+    android:viewportWidth="20" android:viewportHeight="64">
+    <!-- The tip is at (10, 63). Keep it pinned to the current photo coordinate. -->
+    <path android:fillColor="#123D34" android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6" android:strokeLineJoin="round"
+        android:pathData="M4,8 C3.5,3 6.6,1 10,1 C13.4,1 16.5,3 16,8 L14,33 L16,46 C21,53 15,60 10,63 C10,57 1,55 4,46 L6,33 Z" />
+    <path android:fillColor="#C7FF6C"
+        android:pathData="M5.7,8 C5.3,4.5 7.5,2.7 10,2.7 C12.5,2.7 14.7,4.5 14.3,8 L12.3,32 H7.7 Z" />
+    <path android:fillColor="#83C64C"
+        android:pathData="M12.5,4 Q14.7,5 14.3,8 L12.3,32 H10.5 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M7.1,8 Q7.1,5 9,5 L8.8,24 Z" />
+    <path android:fillColor="#CFE1DC" android:pathData="M7.6,34 H12.4 L14.3,45 H5.7 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M8.2,34 H10 V45 H7 Z" />
+    <path android:fillColor="#427062" android:pathData="M7,36 H13 V37.5 H7 Z M6,42 H14 V43 H6 Z" />
+    <path android:fillColor="#408771"
+        android:pathData="M5.8,47 H14.2 Q17.5,53 11,59.8 C11,55 3.2,54.5 5.8,47 Z" />
+    <path android:fillColor="#C7FF6C"
+        android:pathData="M5.7,52 C7.5,54 9,50 11,53 Q13,55 15.1,52 Q14.5,56 10.5,61 C10,57 6.2,56 5.7,52 Z" />
+</vector>

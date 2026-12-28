@@ -1,0 +1,81 @@
+package com.englishwei.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.navigation.compose.*
+import com.englishwei.app.ui.*
+import dagger.hilt.android.AndroidEntryPoint
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    private val vm by viewModels<ExploreViewModel>()
+    private val practice by viewModels<PracticeViewModel>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            EnglishWeiTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    Box(Modifier.safeDrawingPadding()) {
+                        val nav = rememberNavController()
+                        val snackbar = remember { SnackbarHostState() }
+                        LaunchedEffect(Unit) {
+                            for (target in vm.navigation) {
+                                nav.navigate(target) {
+                                    if (target.startsWith("scene/")) popUpTo("home")
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                        LaunchedEffect(vm.message) {
+                            vm.message?.let {
+                                snackbar.showSnackbar(it)
+                                vm.dismiss()
+                            }
+                        }
+                        NavHost(nav, "home") {
+                            composable("home") {
+                                HomeScreen(vm, camera = { nav.navigate("camera") { launchSingleTop = true } },
+                                    open = { nav.navigate("scene/$it") { launchSingleTop = true } })
+                            }
+                            composable("camera") { CameraScreen(vm) { nav.popBackStack("home", false) } }
+                            composable("crop") {
+                                CropScreen(vm) {
+                                    vm.discard()
+                                    nav.popBackStack("camera", false)
+                                }
+                            }
+                            composable("scene/{id}") { entry ->
+                                val id = requireNotNull(entry.arguments?.getString("id"))
+                                SceneScreen(vm, practice, id, back = { nav.popBackStack("home", false) },
+                                    retake = { nav.navigate("camera") { popUpTo("home") } },
+                                    capture = { nav.navigate("record/$id") { launchSingleTop = true } },
+                                    watch = { nav.navigate("film/$it") { launchSingleTop = true } })
+                            }
+                            composable("record/{id}") { entry ->
+                                val id = requireNotNull(entry.arguments?.getString("id"))
+                                VideoCaptureScreen(practice, id, back = { nav.popBackStack() }) { video ->
+                                    nav.navigate("film/$video") { popUpTo("scene/$id") }
+                                }
+                            }
+                            composable("film/{id}") { entry ->
+                                FilmScreen(practice, requireNotNull(entry.arguments?.getString("id"))) { nav.popBackStack() }
+                            }
+                        }
+                        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                        if (vm.showArkSettings) ArkSettingsDialog(vm)
+                    }
+                }
+            }
+        }
+    }
+}
