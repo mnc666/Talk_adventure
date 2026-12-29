@@ -1,0 +1,19 @@
+@page "/admin"
+@model InviteModel
+@{ ViewData["Title"] = "发放个人邀请码"; }
+<p>每个邀请码绑定一次安装，7 天内有效。每日上限由管理员填写，填 0 暂停对应能力。</p>
+<section class="box"><form method="post">
+<label>人员标识<input name="label" maxlength="50" required /></label>
+<label>人数<input name="count" type="number" min="1" max="50" value="1" required /></label>
+<label>识图<input name="vision" type="number" min="0" max="10000" required /></label>
+<label>评测<input name="speech" type="number" min="0" max="10000" required /></label>
+<label>字幕<input name="caption" type="number" min="0" max="10000" required /></label>
+<button>生成邀请码</button></form></section>
+@if (Model.Codes != null) {
+<section class="box"><h2>请立即复制并分别发送给对应人员，刷新后不再显示</h2>
+<pre>@string.Join("\n", Model.Codes)</pre></section>
+}
+<section class="box"><table><thead><tr><th>人员</th><th>邀请码</th><th>状态</th><th>到期时间（UTC）</th></tr></thead>
+<tbody>@foreach (var entry in Model.Rows) {
+<tr><td>@entry.Label</td><td>@entry.Mask</td><td>@entry.State</td><td>@entry.Expires.ToString("yyyy-MM-dd HH:mm")</td></tr>
+}</tbody></table></section>

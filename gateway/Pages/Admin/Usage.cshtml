@@ -1,0 +1,18 @@
+@page "/admin/usage"
+@model UsageModel
+@{ ViewData["Title"] = "今日用量与异常"; }
+<p>用量按每人设置的时区计算。预占会在成功时转为已用，调额不会清空用量。</p>
+<section class="box"><table><thead><tr><th>人员</th><th>项目</th><th>已用</th><th>预占</th><th>上限</th><th>时区</th></tr></thead>
+<tbody>@foreach(var r in Model.Rows) {
+<tr><td>@r.Label</td><td>@r.Feature</td><td>@r.Used</td><td>@r.Reserved</td><td>@r.Limit</td><td>@r.Zone</td></tr>
+}</tbody></table></section>
+<section class="box"><h2>调整每日上限</h2>
+<form method="post">
+<label>人员<select name="id" required><option value="">选择内测者</option>
+@foreach(var t in Model.Testers){<option value="@t.Id">@t.Label</option>}</select></label>
+<label>识图<input name="vision" type="number" min="0" max="10000" required /></label>
+<label>评测<input name="speech" type="number" min="0" max="10000" required /></label>
+<label>字幕<input name="caption" type="number" min="0" max="10000" required /></label>
+<button>保存上限</button></form></section>
+<section class="box"><h2>最近的任务异常</h2><table><thead><tr><th>人员</th><th>项目</th><th>状态</th><th>原因</th><th>时间（UTC）</th></tr></thead>
+<tbody>@foreach(var e in Model.Errors){<tr><td>@e.Label</td><td>@e.Kind</td><td>@e.State</td><td>@e.Issue</td><td>@e.At.ToString("MM-dd HH:mm")</td></tr>}</tbody></table></section>

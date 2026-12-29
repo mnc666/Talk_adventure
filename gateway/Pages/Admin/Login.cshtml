@@ -1,0 +1,7 @@
+@page "/admin/login"
+@model LoginModel
+@{ ViewData["Title"] = "管理员登录"; }
+<section class="box"><form method="post">
+<label>管理员账号<input name="name" autocomplete="username" required /></label>
+<label>密码<input name="password" type="password" autocomplete="current-password" required /></label>
+<button>登录</button></form></section>

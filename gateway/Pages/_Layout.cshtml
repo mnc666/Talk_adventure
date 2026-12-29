@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>@ViewData["Title"] · 英语味内测</title>
+  <style>
+    *{box-sizing:border-box} body{font:16px/1.6 system-ui,sans-serif;color:#20382e;background:#f6f8f6;margin:0}
+    header{background:#103f34;color:white} nav,main{max-width:1060px;margin:auto;padding:18px 24px}
+    nav,form,.fields{display:flex;flex-wrap:wrap;align-items:end;gap:14px} nav{align-items:center}
+    nav strong{margin-right:auto} a{color:#c8f8dd;text-decoration:none} a:hover{text-decoration:underline}
+    h1{font-size:27px} h2{font-size:19px} .box{overflow:auto;background:white;border:1px solid #dbe4dc;border-radius:16px;padding:22px;margin:18px 0}
+    input,select,button{font:inherit;border:1px solid #b5c9c1;border-radius:8px;padding:8px 12px;max-width:100%}
+    input,select{display:block;background:white} input[type=number]{width:105px}button{background:#146350;color:white;cursor:pointer}
+    .danger{background:#962f22} th,td{padding:12px 14px;text-align:left;white-space:nowrap;border-bottom:1px solid #e5eee9}
+    table{width:100%;border-collapse:collapse} label{font-weight:500} .validation-summary-errors{color:#9b321e}
+    pre{overflow:auto;background:#eff9f1;padding:16px} small{color:#486654} nav button{padding:3px 10px}
+  </style>
+</head>
+<body><header><nav><strong>英语味　内测管理</strong>
+@if (User.IsInRole("Admin")) {
+  <a href="/admin">邀请码</a><a href="/admin/devices">设备与换机</a><a href="/admin/usage">用量与异常</a>
+  <form method="post" asp-page="/Admin/Login" asp-page-handler="Logout"><button>退出</button></form>
+}
+</nav></header>
+<main><h1>@ViewData["Title"]</h1><div asp-validation-summary="All"></div>@RenderBody()</main>
+</body></html>

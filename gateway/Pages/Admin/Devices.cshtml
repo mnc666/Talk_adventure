@@ -1,0 +1,15 @@
+@page "/admin/devices"
+@model DevicesModel
+@{ ViewData["Title"] = "设备与换机"; }
+<p>重置后旧设备立即失去资格，新机沿用当日剩余额度。照片、视频、录音和学习进度保留在旧设备。</p>
+<section class="box"><form method="post">
+<label>人员<select name="selection" required>
+<option value="">选择一名内测者</option>
+@foreach (var entry in Model.Rows) {
+<option value="@entry.Id/@entry.Version">@entry.Label · @entry.State · 第 @entry.Version 次绑定</option>
+}
+</select></label>
+<label><input type="checkbox" name="confirm" value="true" required style="display:inline" /> 已告知用户本机资料不会转移</label>
+<button name="operation" value="reset">重置并发放新码</button>
+<button class="danger" name="operation" value="disable">停用资格</button></form></section>
+@if (Model.Result != null) { <section class="box"><strong>@Model.Result</strong></section> }

@@ -13,4 +13,13 @@ local.properties
 !.env.example
 *.pem
 *.p12
+*.pfx
+/gateway/keys/
+/gateway/appsettings.*.local.json
 *.key
+/gateway/**/bin/
+/gateway/**/obj/
+/gateway/.vs/
+/deploy/secrets/
+**/.pytest_cache/
+*.user
