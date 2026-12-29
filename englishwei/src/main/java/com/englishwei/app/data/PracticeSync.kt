@@ -4,6 +4,11 @@ import android.content.Context
 import android.util.Base64
 import androidx.room.withTransaction
 import androidx.work.*
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.englishwei.app.domain.PracticeRetry
+import com.englishwei.app.domain.PronunciationFeedback
+import com.englishwei.app.domain.CaptionTimeline
 import com.englishwei.app.domain.sentences
 import com.englishwei.app.media.extractSound
 import dagger.hilt.android.EntryPointAccessors
@@ -89,7 +94,8 @@ class PracticeSync @Inject constructor(
         db.withTransaction {
             val job = dao.job(jobId) ?: return@withTransaction
             if (job.state != "BLOCKED" || !matches(job.bindingId)) return@withTransaction
-            dao.update(job.copy(state = "QUEUED", retryCount = 0, reason = "", nextEligibleAt = 0L))
+            // A positive deadline marks even manual resubmission as recovery of an existing request.
+            dao.update(job.copy(state = "QUEUED", retryCount = 0, reason = "", nextEligibleAt = System.currentTimeMillis()))
             if (job.type == "ASSESS") dao.attempt(job.targetId)?.let {
                 dao.update(it.copy(status = "PENDING", detail = ""))
             }
@@ -130,6 +136,15 @@ class PracticeSync @Inject constructor(
         }
         if (job.remoteId.isNotBlank())
             return api.send(binding, "v1/jobs/" + UUID.fromString(job.remoteId)) { current(job) }
+        if (PracticeRetry.shouldLookUp(job.type, job.nextEligibleAt, job.retryCount)) {
+            // No audio or text is read if the previous result can be recovered.
+            try {
+                val route = "v1/jobs/by-request/" + job.type + "/" + UUID.fromString(job.id)
+                return api.send(binding, route) { current(job) }
+            } catch (e: ServiceError) {
+                if (!PracticeRetry.maySubmitAfterLookup(e.status, e.code)) throw e
+            }
+        }
         if (job.type in setOf("ASR", "TRANSLATE"))
             data.put("videoId", job.owner).put("consentVersion", job.consentVersion)
         when (job.type) {
@@ -148,12 +163,6 @@ class PracticeSync @Inject constructor(
                     .put("audio", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
             }
             "ASR" -> {
-                // If the upload succeeded and the response was lost, recover its job without a second audio upload.
-                try {
-                    return api.send(binding, "v1/jobs/by-request/ASR/" + UUID.fromString(job.id)) { current(job) }
-                } catch (e: ServiceError) {
-                    if (e.status != 404 || e.code != "JOB_NOT_FOUND") throw e
-                }
                 path = "v1/captions/transcribe"
                 val video = requireNotNull(dao.video(job.owner))
                 if (!current(job)) throw CancellationException()
@@ -191,37 +200,30 @@ class PracticeSync @Inject constructor(
             val unknown = reply.getString("status") == "UNKNOWN"
             val reason = if (unknown) "服务正在核对订单，稍后自动查询" else "处理中，稍后自动查询"
             save(job, job.copy(remoteId = remote, reason = reason, audioOffsetMs = offset,
-                nextEligibleAt = maxOf(System.currentTimeMillis() + 10000, serverTime(reply.optString("retryAt")))))
+                nextEligibleAt = PracticeRetry.pollAt(System.currentTimeMillis(),
+                    serverTime(reply.optString("retryAt")), unknown)))
             return
         }
         when (job.type) {
             "REVOKE" -> dao.finish(job.id)
             "ASSESS" -> {
-                val invalid = reply.getString("status") == "INVALID"
-                check(invalid || reply.getString("status") == "READY")
-                val detail = buildString {
-                    append(reply.optString("detail").ifBlank {
-                        if (invalid) "录音无效" else "暂时没有具体错音信息"
-                    })
-                    reply.optJSONArray("words")?.let { words ->
-                        if (words.length() > 1) for (i in 0 until words.length()) {
-                            val w = words.getJSONObject(i)
-                            if (!w.isNull("score")) append("  " + w.getString("text") + " " + w.getDouble("score").toInt())
-                        }
-                    }
-                }
-                training.assessed(job, invalid, if (invalid) null else reply.getInt("score"), detail)
+                val attempt = dao.attempt(job.targetId) ?: return
+                val result = decodeAssessment(reply, attempt.targetType)
+                if (current(job)) training.assessed(job, result.score == null, result.score, result.detail)
             }
             "ASR" -> {
                 val video = requireNotNull(dao.video(job.owner))
                 val array = reply.getJSONArray("cues")
                 val rows = mutableListOf<CaptionCue>()
+                val timeline = CaptionTimeline(video.durationMs, offset)
                 for (i in 0 until array.length()) {
-                    val row = array.getJSONObject(i)
-                    val start = maxOf(rows.lastOrNull()?.endMs ?: 0L, row.getLong("startMs") + offset)
-                    val end = minOf(video.durationMs, row.getLong("endMs") + offset)
-                    if (end > start) rows.add(CaptionCue(video.id, rows.size, start, end, row.getString("english")))
+                    val row = array.optJSONObject(i) ?: continue
+                    val cue = timeline.append(row.optLong("startMs", -1L), row.optLong("endMs", -1L),
+                        row.opt("english") as? String) ?: continue
+                    rows.add(CaptionCue(video.id, rows.size, cue.startMs, cue.endMs, cue.english))
                 }
+                if (rows.isEmpty()) throw ServiceError("NO_USABLE_CUES", 422)
+                if (!current(job)) return
                 videos.applyCues(job, rows)
                 schedule()
             }
@@ -232,7 +234,7 @@ class PracticeSync @Inject constructor(
                         dao.put(LineTranslation(job.owner, job.targetId.substringAfterLast('/').toInt(), zh))
                         dao.finish(job.id)
                     }
-                } else videos.translated(job, zh)
+                } else if (current(job)) videos.translated(job, zh)
             }
         }
     }
@@ -250,6 +252,12 @@ class PracticeSync @Inject constructor(
         if (valid) enqueue(next)
     }
 
+    private fun disconnected(): Boolean = runCatching {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return@runCatching false
+        val network = connectivity.activeNetwork ?: return@runCatching true
+        connectivity.getNetworkCapabilities(network)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == false
+    }.getOrDefault(false)
+
     // A clock change can make WorkManager fire early. Keep the worker alive until its deadline.
     suspend fun process(id: String): Boolean = withContext(Dispatchers.IO) {
         var job = dao.job(id)?.takeIf { it.state == "QUEUED" } ?: return@withContext true
@@ -263,20 +271,25 @@ class PracticeSync @Inject constructor(
         } catch (e: Exception) {
             val failure = e as? ServiceError
             if (job.type == "ASSESS" && failure?.code == "INVALID_AUDIO") {
-                if (current(job)) training.assessed(job, true, null, "本次录音无效")
+                val type = dao.attempt(job.targetId)?.targetType
+                if (current(job)) training.assessed(job, true, null, PronunciationFeedback.invalid(type, null))
                 return@withContext true
             }
-            val now = System.currentTimeMillis()
-            val daily = failure?.code == "DAILY_QUOTA_EXCEEDED"
-            val offline = e is IOException && failure == null
-            val automatic = daily || offline || (failure?.status in listOf(429, 500, 502, 503, 504) && job.retryCount < 5)
-            val tries = if (daily || offline) job.retryCount else job.retryCount + 1
-            val next = if (!automatic) 0L else maxOf(now + 1000L, failure?.retryAt?.takeIf { it > now }
-                ?: now + if (offline) 60000L else 15000L * (1L shl tries.coerceAtMost(5)))
-            val reason = if (offline) "等待网络恢复，已保存在本机" else serviceMessage(e, job.type)
-            save(job, job.copy(reason = reason, state = if (automatic) "QUEUED" else "BLOCKED",
-                nextEligibleAt = next, retryCount = tries,
-                remoteId = if (failure?.code == "JOB_EXPIRED" && failure.status == 503) "" else job.remoteId))
+            val retry = PracticeRetry.failure(System.currentTimeMillis(), job.retryCount,
+                failure?.status ?: 0, failure?.code, failure?.retryAt ?: 0L, e,
+                e is IOException && failure == null && disconnected())
+            val reason = when (retry.reason) {
+                PracticeRetry.Reason.OFFLINE -> "等待网络恢复，已保存在本机"
+                PracticeRetry.Reason.TEMPORARY -> "本次未收到结果，稍后自动重试（" + retry.failures + "/5）"
+                else -> serviceMessage(e, job.type)
+            }
+            // A retryable provider refusal may have released the reservation. Check by request
+            // before deciding to send again, even if the original job ID was known.
+            val lookUpAgain = failure?.status == 503 &&
+                failure.code in setOf("SERVICE_UNAVAILABLE", "JOB_EXPIRED")
+            save(job, job.copy(reason = reason, state = if (retry.automatic()) "QUEUED" else "BLOCKED",
+                nextEligibleAt = retry.eligibleAt, retryCount = retry.failures,
+                remoteId = if (lookUpAgain) "" else job.remoteId))
         }
         true
     }
