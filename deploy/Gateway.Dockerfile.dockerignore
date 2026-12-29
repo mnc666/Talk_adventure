@@ -1,0 +1,13 @@
+**
+!gateway/
+!gateway/**
+gateway/obj/
+gateway/bin/
+gateway/.env*
+gateway/openapi.json
+gateway/appsettings.*.local.json
+gateway/**/secrets/
+gateway/**/keys/
+gateway/**/*.user
+gateway/**/*.pfx
+gateway/**/*.key

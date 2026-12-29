@@ -1,0 +1,123 @@
+name: englishwei
+services:
+  edge:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set your verified API subdomain}
+      ADMIN_CIDR: ${ADMIN_CIDR:?set a trusted administrator IP range}
+    ports:
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+    networks:
+      entry:
+        ipv4_address: ${EDGE_IP:-172.30.43.2}
+    depends_on:
+      api:
+        condition: service_started
+    mem_limit: 100m
+  api:
+    image: ${GATEWAY_IMAGE:?set an immutable gateway image reference}
+    restart: unless-stopped
+    environment: &gateway
+      ASPNETCORE_URLS: http://+:8080
+      AdapterUrl: http://adapter:8788/
+      TrustedProxy: ${EDGE_IP:-172.30.43.2}
+      KeyPath: /app/keys
+      QuotaZone: ${QUOTA_ZONE:-Asia/Shanghai}
+      RevisionLimit: ${REVISION_LIMIT:-10}
+      DOTNET_GCHeapHardLimit: '0x10000000'
+    volumes:
+      - protection:/app/keys
+    secrets: [DbPassword, AdapterSecret, AdminPassword]
+    networks: [entry, private]
+    depends_on:
+      database:
+        condition: service_healthy
+      adapter:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    mem_limit: 448m
+  migrate:
+    image: ${GATEWAY_IMAGE:?set an immutable gateway image reference}
+    command: ["--migrate"]
+    environment: *gateway
+    secrets: [DbPassword, AdapterSecret]
+    networks: [private]
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: "no"
+    mem_limit: 320m
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: englishwei
+      POSTGRES_USER: englishwei
+      POSTGRES_PASSWORD_FILE: /run/secrets/DbPassword
+    command: ["postgres", "-c", "max_connections=30", "-c", "shared_buffers=64MB", "-c", "work_mem=2MB"]
+    secrets: [DbPassword]
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    networks: [private]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U englishwei -d englishwei"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+  adapter:
+    image: ${ADAPTER_IMAGE:?set an immutable adapter image reference}
+    restart: unless-stopped
+    environment:
+      VISION_MODEL: doubao-seed-evolving
+    networks: [private, outbound]
+    secrets:
+      - AdapterSecret
+      - ARK_API_KEY
+      - XFYUN_ISE_APP_ID
+      - XFYUN_ISE_API_KEY
+      - XFYUN_ISE_API_SECRET
+      - XFYUN_ASR_APP_ID
+      - XFYUN_ASR_API_KEY
+      - XFYUN_ASR_API_SECRET
+      - XFYUN_ITS_APP_ID
+      - XFYUN_ITS_API_KEY
+      - XFYUN_ITS_API_SECRET
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8788/health',timeout=3)"]
+      interval: 10s
+      retries: 5
+secrets:
+  DbPassword: {file: ./secrets/DbPassword}
+  AdminPassword: {file: ./secrets/AdminPassword}
+  AdapterSecret: {file: ./secrets/AdapterSecret}
+  ARK_API_KEY: {file: ./secrets/ARK_API_KEY}
+  XFYUN_ISE_APP_ID: {file: ./secrets/XFYUN_ISE_APP_ID}
+  XFYUN_ISE_API_KEY: {file: ./secrets/XFYUN_ISE_API_KEY}
+  XFYUN_ISE_API_SECRET: {file: ./secrets/XFYUN_ISE_API_SECRET}
+  XFYUN_ASR_APP_ID: {file: ./secrets/XFYUN_ASR_APP_ID}
+  XFYUN_ASR_API_KEY: {file: ./secrets/XFYUN_ASR_API_KEY}
+  XFYUN_ASR_API_SECRET: {file: ./secrets/XFYUN_ASR_API_SECRET}
+  XFYUN_ITS_APP_ID: {file: ./secrets/XFYUN_ITS_APP_ID}
+  XFYUN_ITS_API_KEY: {file: ./secrets/XFYUN_ITS_API_KEY}
+  XFYUN_ITS_API_SECRET: {file: ./secrets/XFYUN_ITS_API_SECRET}
+volumes:
+  dbdata:
+  protection:
+  certificates:
+  caddy_config:
+networks:
+  entry:
+    ipam:
+      config:
+        - subnet: ${ENTRY_SUBNET:-172.30.43.0/28}
+  private:
+    internal: true
+  outbound:

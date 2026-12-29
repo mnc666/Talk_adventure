@@ -1,0 +1,41 @@
+{
+    auto_https disable_redirects
+    servers {
+        timeouts {
+            read_header 10s
+            read_body 70s
+        }
+    }
+}
+
+(gateway) {
+    reverse_proxy api:8080 {
+        header_up X-Forwarded-Proto https
+        transport http {
+            response_header_timeout 185s
+        }
+    }
+}
+
+{$API_DOMAIN} {
+    tls {
+        issuer acme {
+            disable_http_challenge
+        }
+    }
+    request_body {
+        max_size 6MB
+    }
+    header Strict-Transport-Security "max-age=86400"
+    @mobile path /v1/* /health
+    @management remote_ip {$ADMIN_CIDR}
+    handle @mobile {
+        import gateway
+    }
+    handle @management {
+        import gateway
+    }
+    handle {
+        respond 403
+    }
+}

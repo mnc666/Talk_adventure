@@ -1,0 +1,16 @@
+**
+!backend/
+backend/**
+!backend/requirements.txt
+!backend/adapter.py
+!backend/prompts.py
+!backend/server.py
+!backend/vision.py
+!backend/xfyun.py
+!englishwei/
+englishwei/**
+!englishwei/src/
+!englishwei/src/main/
+!englishwei/src/main/res/
+!englishwei/src/main/res/raw/
+!englishwei/src/main/res/raw/vision_*.txt
