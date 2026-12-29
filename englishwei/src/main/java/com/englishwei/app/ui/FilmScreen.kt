@@ -83,7 +83,23 @@ fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
                 }
             }
             if (video.consentAt == null) {
-                Text("视频仅保存在本机。生成字幕前不会发送音轨。", color = Muted)
+                val withdrawal = jobs.firstOrNull {
+                    it.type == "REVOKE" && it.consentVersion == video.revision &&
+                        it.state in setOf("QUEUED", "BLOCKED")
+                }
+                if (withdrawal == null) {
+                    Text("原视频仅保存在本机。未授权时不会发送音轨。", color = Muted)
+                } else {
+                    Text("本机已停止处理字幕。已发出的内容无法撤回。", color = Muted)
+                    if (withdrawal.state == "BLOCKED") {
+                        Text("服务器尚未确认撤回。" + withdrawal.reason, color = Muted)
+                        if (vm.sync.matches(withdrawal.bindingId)) {
+                            TextButton({ vm.edit { vm.sync.retry(withdrawal.id) } }) { Text("重试同步撤回") }
+                        }
+                    } else {
+                        Text("等待同步撤回，仅发送撤回指令。", color = Muted)
+                    }
+                }
                 Button({ player.pause(); consent = true }, enabled = !vm.busy) {
                     Text(if (cues.isEmpty()) "生成同步字幕" else "允许补译字幕")
                 }

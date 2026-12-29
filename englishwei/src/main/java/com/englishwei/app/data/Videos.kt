@@ -41,7 +41,9 @@ class Videos(val db: EnglishDatabase, private val binding: String = "") {
 
     suspend fun applyCues(job: PendingJob, lines: List<CaptionCue>) = db.withTransaction {
         val v = dao.video(job.owner) ?: return@withTransaction
-        if (v.consentAt == null || v.revision != job.revision || dao.job(job.id) != job) return@withTransaction
+        if (job.type != "ASR" || job.bindingId != binding || v.consentAt == null ||
+            v.revision != job.revision || v.revision != job.consentVersion ||
+            dao.job(job.id) != job) return@withTransaction
         require(lines.isNotEmpty() && dao.cues(v.id).isEmpty())
         var previous = 0L
         lines.forEachIndexed { i, line ->
@@ -76,9 +78,13 @@ class Videos(val db: EnglishDatabase, private val binding: String = "") {
     }
 
     suspend fun translated(job: PendingJob, text: String) = db.withTransaction {
-        if (dao.job(job.id) != job || dao.video(job.owner)?.consentAt == null) return@withTransaction
-        val cue = dao.cues(job.owner).getOrNull(job.targetId.substringAfterLast('/').toInt())
-        if (cue != null && cue.revision == job.revision) dao.update(cue.copy(chinese = text))
+        if (job.type != "TRANSLATE" || job.bindingId != binding || dao.job(job.id) != job) return@withTransaction
+        val video = dao.video(job.owner) ?: return@withTransaction
+        if (video.consentAt == null || video.revision != job.consentVersion) return@withTransaction
+        val index = job.targetId.substringAfterLast('/').toIntOrNull() ?: return@withTransaction
+        val cue = dao.cues(job.owner).getOrNull(index)
+        if (cue != null && cue.ordinal == index && cue.revision == job.revision &&
+            cue.chinese.isBlank() && text.isNotBlank()) dao.update(cue.copy(chinese = text))
         dao.finish(job.id)
     }
 }

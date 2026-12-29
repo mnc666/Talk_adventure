@@ -51,6 +51,7 @@ fun serviceMessage(e: Throwable, feature: String = ""): String = when (e) {
         "UNCLEAR", "BAD_IMAGE" -> "看不清圈内物体，请重新拍摄并圈选。"
         "INVALID_AUDIO" -> "录音无效，请补录。"
         "CONSENT_REQUIRED", "CONSENT_REVOKED", "CANCELLED" -> "字幕授权已失效，请检查本条视频的授权。"
+        "NO_USABLE_CUES" -> "没有与这条视频时间匹配的字幕，原视频仍可正常播放。"
         "REVISION_LIMIT" -> "本行重译次数已达上限，可以直接编辑中文。"
         "STALE_REVISION" -> "字幕已更新，请查看最新版本。"
         "RESULT_EXPIRED", "JOB_EXPIRED" -> "服务端临时结果已过期，请重新练习。"
