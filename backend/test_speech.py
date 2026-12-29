@@ -41,8 +41,9 @@ class SpeechTests(unittest.TestCase):
             result = xfyun.parse_assessment(xml, "read_sentence")
             self.assertEqual(result["status"], "INVALID")
             self.assertNotIn("score", result)
-        with self.assertRaises(Failure):
-            xfyun.parse_assessment(b'<read_word total_score="7"/>', "read_word")
+        summary = xfyun.parse_assessment(b'<read_word total_score="7"/>', "read_word")
+        self.assertEqual((summary["score"], summary["words"], summary["detail"]),
+                         (7, [], "暂时没有具体错音信息"))
         with self.assertRaises(Failure):
             xfyun.parse_assessment(b"<!DOCTYPE xx><demo/>", "read_word")
 

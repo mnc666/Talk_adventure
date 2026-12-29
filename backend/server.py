@@ -44,6 +44,12 @@ def parse_request(content_type, body):
             raise ValueError()
     except (KeyError, ValueError, AttributeError):
         raise Failure(400, "bad_field") from None
+    return request_id, level, clean_jpeg(jpeg)
+
+
+def clean_jpeg(jpeg):
+    if not 4 <= len(jpeg) <= MAX_BYTES:
+        raise Failure(413, "image_too_large")
     try:
         with Image.open(io.BytesIO(jpeg), formats=["JPEG"]) as image:
             if min(image.size) < 12 or max(image.size) > 2048:
@@ -54,7 +60,7 @@ def parse_request(content_type, body):
             image.convert("RGB").save(stream, "JPEG", quality=94)
     except (OSError, ValueError, Image.DecompressionBombError):
         raise Failure(415, "bad_image") from None
-    return request_id, level, stream.getvalue()
+    return stream.getvalue()
 
 
 class Gateway:

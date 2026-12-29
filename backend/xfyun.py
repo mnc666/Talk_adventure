@@ -119,10 +119,8 @@ def parse_assessment(raw, category):
         words.append(word)
         if word["issues"]:
             feedback.append(f"第 {i} 词 {text} · " + "，".join(word["issues"]))
-    if not words:
-        raise Failure(502, "no_word_detail")
     return dict(status="READY", score=round(mark), words=words,
-                detail="\n".join(feedback) or "本次返回未标出具体错音。")
+                detail="\n".join(feedback) or "暂时没有具体错音信息")
 
 
 def assess(text, kind, pcm):
@@ -202,7 +200,7 @@ def transcribe(payload):
     if order:
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", order):
             raise Failure(400, "bad_order")
-        # The per-upload random value is persisted together with its order on the device.
+        # The gateway retains this nonce with the order. Never forward it to a beta client.
         nonce = payload["nonce"]
         if not re.fullmatch("[A-Za-z0-9]{16}", nonce):
             raise Failure(400, "bad_nonce")
