@@ -190,8 +190,8 @@ abstract class Store {
 
 @Database(entities = [MediaAsset::class, Exploration::class, Lexeme::class, Sense::class,
     SceneItem::class, MemoryState::class, TrainingProgress::class, Attempt::class, PendingJob::class,
-    VideoEntry::class, CaptionCue::class, LineTranslation::class], version = 2, exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)])
+    VideoEntry::class, CaptionCue::class, LineTranslation::class], version = 3, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
 @TypeConverters(Lists::class)
 abstract class EnglishDatabase : RoomDatabase() {
     abstract fun store(): Store

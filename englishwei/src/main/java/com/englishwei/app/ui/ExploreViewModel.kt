@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.englishwei.app.data.ArkKeyStore
+import com.englishwei.app.data.BetaApi
 import com.englishwei.app.data.visionMessage
 import com.englishwei.app.data.DescribeScene
 import com.englishwei.app.data.Store
@@ -32,7 +32,7 @@ data class Editor(
 @HiltViewModel
 class ExploreViewModel @Inject constructor(
     @ApplicationContext context: Context, val store: Store, val photos: Photos,
-    private val describeScene: DescribeScene, private val arkKeys: ArkKeyStore
+    private val describeScene: DescribeScene, val beta: BetaApi
 ) : ViewModel() {
     private val preferences = context.getSharedPreferences("home", Context.MODE_PRIVATE)
     var level by mutableStateOf(Level.entries.find { it.name == preferences.getString("level", "") } ?: Level.BASIC)
@@ -63,29 +63,12 @@ class ExploreViewModel @Inject constructor(
         }
     }.distinctUntilChanged().flatMapLatest(store::due)
 
-    var arkConfigured by mutableStateOf(false)
-        private set
-    var showArkSettings by mutableStateOf(false)
+    val activated get() = beta.access.value.active
+    var showAccess by mutableStateOf(!activated)
 
     init { prepare() }
 
-    suspend fun saveArkKey(token: String?) {
-        withContext(NonCancellable) {
-            try {
-                withContext(Dispatchers.IO) {
-                    if (token == null) arkKeys.clear() else arkKeys.save(token)
-                }
-            } finally {
-                arkConfigured = withContext(Dispatchers.IO) { arkKeys.configured() }
-            }
-        }
-        failure = null
-    }
-
-    suspend fun testArk() = withContext(Dispatchers.IO) { describeScene.test() }
-
     fun prepare() = work {
-        arkConfigured = withContext(Dispatchers.IO) { arkKeys.configured() }
         withContext(Dispatchers.IO) { photos.prepare() }
         ready = true
     }
@@ -155,13 +138,13 @@ class ExploreViewModel @Inject constructor(
         val id = withContext(Dispatchers.IO) { photos.confirm(preview.file, level) }
         discard()
         navigation.send("scene/$id")
-        if (arkConfigured) generate(id) else showArkSettings = true
+        if (activated) generate(id) else showAccess = true
     }
 
     fun generate(id: String) {
         if (requesting != null) return
-        if (!arkConfigured) {
-            showArkSettings = true
+        if (!activated) {
+            showAccess = true
             return
         }
         failure = null

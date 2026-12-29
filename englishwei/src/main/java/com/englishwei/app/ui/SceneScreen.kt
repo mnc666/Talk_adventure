@@ -57,20 +57,20 @@ fun SceneScreen(vm: ExploreViewModel, practice: PracticeViewModel, id: String, b
             if (scene.step == Step.REQUEST) {
                 if (vm.requesting == id) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Heading("豆包正在生成双语原文…")
+                    Heading("正在生成双语原文…")
                     Text("圈选图已保存在本机。返回首页后可再次打开。", color = Muted)
                     OutlinedButton({ vm.cancel(id) }) { Text("停止等待") }
                 } else {
                     Text(vm.failure?.takeIf { it.first == id }?.second ?:
-                        if (vm.arkConfigured) "已保存圈选图，可以继续识图。" else "已保存在本机，请先配置火山方舟 API Key。")
-                    if (vm.arkConfigured) {
-                        Text("手机会把这张圈选图和难度提示发给豆包，每次提交都可能计费。", color = Muted)
+                        if (vm.activated) "已保存圈选图，可以继续识图。" else "已保存在本机，请使用个人邀请码激活。")
+                    if (vm.activated) {
+                        Text("仅发送圈选图和难度。成功生成一份原文消耗一次识图额度。", color = Muted)
                         Button({ vm.generate(id) }, enabled = vm.requesting == null,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("重新识图") }
                     }
-                    OutlinedButton({ vm.showArkSettings = true }, enabled = vm.requesting == null,
+                    OutlinedButton({ vm.showAccess = true }, enabled = vm.requesting == null,
                         modifier = Modifier.fillMaxWidth()) {
-                        Text(if (vm.arkConfigured) "豆包识图设置" else "配置豆包识图")
+                        Text(if (vm.activated) "内测资格与用量" else "激活内测")
                     }
                     TextButton(retake) { Text("重新拍照") }
                 }

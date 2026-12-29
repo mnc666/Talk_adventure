@@ -4,8 +4,6 @@ import androidx.room.withTransaction
 import com.englishwei.app.domain.*
 import java.io.File
 import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
 
 data class Target(val scene: String, val id: String, val type: String, val text: String,
                   val item: String? = null, val index: Int = -1) {
@@ -18,8 +16,7 @@ data class Target(val scene: String, val id: String, val type: String, val text:
     }
 }
 
-@Singleton
-class Training @Inject constructor(val db: EnglishDatabase) {
+class Training(val db: EnglishDatabase, private val binding: String = "") {
     val dao = db.practice()
 
     suspend fun open(id: String): List<Card> = db.withTransaction {
@@ -114,7 +111,7 @@ class Training @Inject constructor(val db: EnglishDatabase) {
         dao.add(MediaAsset(id, "audio/$id.wav", file.length(), "audio/wav"))
         dao.add(Attempt(id, scene.id, target.item, target.id, target.type, target.index, "SPEECH",
             "PENDING", audioId = id))
-        val job = PendingJob(type = "ASSESS", owner = scene.id, targetId = id)
+        val job = PendingJob(bindingId = binding, type = "ASSESS", owner = scene.id, targetId = id)
         dao.add(job)
         val current = dao.current(scene.id)
         if (scene.step == Step.TRAIN && current != null && current.currentItemId == target.item &&
@@ -150,6 +147,8 @@ class Training @Inject constructor(val db: EnglishDatabase) {
     suspend fun lineTranslation(scene: String, index: Int) = db.withTransaction {
         val key = "$scene/line/$index"
         val old = dao.owned(scene).firstOrNull { it.targetId == key }
-        if (old == null) dao.add(PendingJob(type = "LINE", owner = scene, targetId = key))
+        if (old != null && old.bindingId != binding) dao.finish(old.id)
+        if (old == null || old.bindingId != binding)
+            dao.add(PendingJob(bindingId = binding, type = "LINE", owner = scene, targetId = key))
     }
 }

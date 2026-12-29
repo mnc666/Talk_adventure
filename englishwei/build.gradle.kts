@@ -5,8 +5,10 @@ plugins {
     id("com.google.dagger.hilt.android") version "2.50"
 }
 
-val serviceUrl = providers.gradleProperty("englishwei.url").orElse("http://127.0.0.1:8787/").get()
-require(serviceUrl == "http://127.0.0.1:8787/" || serviceUrl.matches(Regex("https://[a-zA-Z0-9.:-]+(/[a-zA-Z0-9._-]+)*/"))) {
+// An unset development build is local-only. Never fall back to a supplier or a USB gateway.
+val serviceUrl = providers.gradleProperty("englishwei.url").orElse("").get().trim()
+require(serviceUrl.isEmpty() || serviceUrl.matches(Regex("https://[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+(:[0-9]{1,5})?(/[a-zA-Z0-9._-]+)*/")) &&
+    !serviceUrl.substringAfter("://").substringBefore('/').substringBefore(':').all { it.isDigit() || it == '.' }) {
     "englishwei.url must be an HTTPS base URL ending with /"
 }
 android {
@@ -16,8 +18,8 @@ android {
         applicationId = "com.englishwei.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SERVICE_URL", "\"$serviceUrl\"")
     }
@@ -78,4 +80,8 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation("androidx.test:runner:1.5.2")
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst { check(serviceUrl.isNotEmpty()) { "Configure -Penglishwei.url=https://<your-domain>/ for beta release" } }
 }

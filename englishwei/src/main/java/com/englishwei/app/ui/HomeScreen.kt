@@ -150,7 +150,7 @@ fun HomeScreen(vm: ExploreViewModel, camera: () -> Unit, open: (String) -> Unit)
     HomeContent(
         level = vm.level, ready = vm.ready, busy = vm.busy,
         history = history, due = due, fresh = fresh,
-        configured = vm.arkConfigured, configure = { vm.showArkSettings = true },
+        configured = vm.activated, configure = { vm.showAccess = true },
         choose = vm::choose, start = if (vm.ready) camera else vm::prepare
     ) { scene -> Entry(vm, scene, open) }
 }
@@ -168,13 +168,11 @@ private fun HomeContent(
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("英语味", fontSize = 25.sp, fontWeight = FontWeight.Black, color = Pine)
-                Spacer(Modifier.width(10.dp))
-                Text("EnglishWei", fontWeight = FontWeight.Medium, color = Muted)
                 Spacer(Modifier.weight(1f))
                 TextButton(configure, enabled = !busy) {
                     Icon(Icons.Filled.Settings, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text(if (configured) "豆包识图" else "配置豆包识图")
+                    Text(if (configured) "内测资格与用量" else "激活内测")
                 }
             }
         }

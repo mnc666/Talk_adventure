@@ -1,6 +1,7 @@
 package com.englishwei.app
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -72,7 +73,18 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
-                        if (vm.showArkSettings) ArkSettingsDialog(vm)
+                        val access by vm.beta.access.collectAsState()
+                        LaunchedEffect(access.binding) {
+                            if (access.active && practice.sync.matches(access.binding)) practice.sync.schedule()
+                        }
+                        LaunchedEffect(access.revoked) {
+                            if (access.revoked) vm.showAccess = true
+                        }
+                        if (vm.showAccess) BetaDialog(vm.beta, { vm.showAccess = false }) {
+                            // Recreate both view models and the nav back stack for the new binding.
+                            startActivity(Intent(this@MainActivity, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                        }
                     }
                 }
             }

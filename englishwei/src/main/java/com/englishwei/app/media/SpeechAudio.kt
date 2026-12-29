@@ -2,6 +2,7 @@ package com.englishwei.app.media
 
 import android.annotation.SuppressLint
 import android.content.Context
+import com.englishwei.app.learningFiles
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -22,8 +23,8 @@ fun wav(data: ByteArray): ByteArray = ByteBuffer.allocate(44 + data.size)
     .putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(RATE * 2)
     .putShort(2).putShort(16).put("data".toByteArray()).putInt(data.size).put(data).array()
 
-fun Context.audioFile(id: String) = File(filesDir, "audio/$id.wav")
-fun Context.videoFile(id: String) = File(filesDir, "videos/$id.mp4")
+fun Context.audioFile(id: String) = File(learningFiles, "audio/$id.wav")
+fun Context.videoFile(id: String) = File(learningFiles, "videos/$id.mp4")
 
 @SuppressLint("MissingPermission")
 suspend fun capturePcm(short: Boolean, finished: () -> Boolean, tick: (Int, Boolean) -> Unit): ByteArray? {

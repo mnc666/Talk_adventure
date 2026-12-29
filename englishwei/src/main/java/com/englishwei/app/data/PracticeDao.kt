@@ -28,7 +28,12 @@ data class PendingJob(
     @PrimaryKey val id: String = UUID.randomUUID().toString(), val type: String,
     val owner: String, val targetId: String, val revision: Long = 1L,
     val state: String = "QUEUED", val retryCount: Int = 0, val orderId: String = "",
-    val reason: String = ""
+    val reason: String = "",
+    @ColumnInfo(defaultValue = "''") val bindingId: String = "",
+    @ColumnInfo(defaultValue = "0") val nextEligibleAt: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val consentVersion: Long = 0L,
+    @ColumnInfo(defaultValue = "''") val remoteId: String = "",
+    @ColumnInfo(defaultValue = "0") val audioOffsetMs: Long = 0L
 )
 
 @Entity(indices = [Index("explorationId")])
@@ -83,6 +88,8 @@ abstract class PracticeDao {
 
     @Query("SELECT * FROM PendingJob WHERE state='QUEUED'")
     abstract suspend fun queue(): List<PendingJob>
+    @Query("SELECT * FROM PendingJob WHERE bindingId != :binding AND state IN ('QUEUED','BLOCKED')")
+    abstract suspend fun foreignQueue(binding: String): List<PendingJob>
     @Query("SELECT * FROM PendingJob WHERE id=:id")
     abstract suspend fun job(id: String): PendingJob?
     @Query("SELECT * FROM PendingJob WHERE owner=:owner")

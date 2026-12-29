@@ -89,9 +89,10 @@ fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
                 }
             } else {
                 TextButton({ vm.edit { vm.sync.consent(id, false) } }) { Text("撤回字幕授权") }
-                if (jobs.any { it.state == "QUEUED" })
-                    Text(if (cues.isEmpty()) "等待联网转写，可先看视频。" else "字幕翻译中…", color = Muted)
-                jobs.firstOrNull { it.state == "BLOCKED" }?.let { job ->
+                jobs.firstOrNull { it.type != "REVOKE" && it.state == "QUEUED" }?.let {
+                    Text(it.reason.ifBlank { if (cues.isEmpty()) "等待联网转写，可先看视频。" else "字幕翻译中…" }, color = Muted)
+                }
+                jobs.firstOrNull { it.type != "REVOKE" && it.state == "BLOCKED" }?.let { job ->
                     Text(job.reason, color = Muted)
                     TextButton({ vm.edit { vm.sync.retry(job.id) } }) { Text("继续处理") }
                 }

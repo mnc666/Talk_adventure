@@ -87,15 +87,15 @@ fun CropScreen(vm: ExploreViewModel, retake: () -> Unit) {
                     Button(vm::preview, enabled = canEdit && editor.contour.isNotEmpty()) { Text("预览圈选图") }
                 }
             } else {
-                Text(if (vm.arkConfigured)
-                    "手机会把上方圈选图和难度提示发给火山方舟的豆包模型。可能按量计费并留存内容，请避开隐私信息。确认后清除原图。"
-                else "还未配置豆包。确认后只在本机保存这张圈选图并清除原图，填好密钥后再点识图。",
+                Text(if (vm.activated)
+                    "确认后仅发送上方圈选图和难度，由内测服务调用豆包识图。请避开隐私信息，原图将在本机清除。"
+                else "尚未激活内测。确认后只保存圈选图并清除原图，激活后可手动重新识图。",
                     style = MaterialTheme.typography.bodySmall, color = Color.White)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(vm::revise, enabled = !vm.busy) { Text("重新圈选", color = Lime) }
                     Spacer(Modifier.weight(1f))
                     Button(vm::confirm, enabled = !vm.busy) {
-                        Text(if (vm.arkConfigured) "确认并识图" else "保存并配置豆包")
+                        Text(if (vm.activated) "确认并识图" else "保存并激活内测")
                     }
                 }
             }

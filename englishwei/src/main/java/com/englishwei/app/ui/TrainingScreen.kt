@@ -49,10 +49,10 @@ fun SpeechPanel(target: Target, attempts: List<Attempt>, jobs: List<PendingJob>,
                 "INVALID" -> Text(attempt.detail + "，请补录。", color = MaterialTheme.colorScheme.error)
                 else -> {
                     Text("录音已保存 · 待评分", color = Pine, fontWeight = FontWeight.Bold)
-                    if (attempt.status == "PENDING") Text("联网后自动补评，不影响继续练习。", color = Muted)
+                    if (attempt.status == "PENDING") Text(attempt.detail.ifBlank { "联网后自动补评，不影响继续练习。" }, color = Muted)
                     if (attempt.status == "BLOCKED") {
                         Text(attempt.detail, color = Muted)
-                        jobs.firstOrNull { it.targetId == attempt.id }?.let { job ->
+                        jobs.firstOrNull { it.targetId == attempt.id && vm.sync.matches(it.bindingId) }?.let { job ->
                             TextButton({ vm.edit { vm.sync.retry(job.id) } }) { Text("重新提交评测") }
                         }
                     }
@@ -76,7 +76,7 @@ fun SpeechPanel(target: Target, attempts: List<Attempt>, jobs: List<PendingJob>,
             }?.audioId
             if (playable != null) TextButton({ audio.replay(playable) }, enabled = free) { Text("听录音") }
         }
-        Text("录音保存在本机，通过电脑服务提交讯飞评测。", style = MaterialTheme.typography.bodySmall, color = Muted)
+        Text("开始录音即同意将本次录音和目标英文交给讯飞评测。断网时保存在本机，联网后自动补评。", style = MaterialTheme.typography.bodySmall, color = Muted)
         if (audio.available == false && allowDemo) Text("请在系统语音设置安装离线英语语音包。", color = Muted)
         audio.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
@@ -190,6 +190,7 @@ private fun TrainingScreen(vm: PracticeViewModel, card: Card, count: Int, p: Tra
                     TextButton({ audio.say(example.en) }, enabled = free) { Text("听例句") }
                 }
             } else {
+                LocalPhoto(photo, Modifier.fillMaxWidth().height(110.dp).clip(Rounded), 720, "圈选图")
                 Heading(if (phrase) "手写填空" else "听音拼写")
                 Text(hideTarget(card.gloss, word), color = Pine, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 if (phrase) Text(example.gap(item), fontSize = 18.sp)

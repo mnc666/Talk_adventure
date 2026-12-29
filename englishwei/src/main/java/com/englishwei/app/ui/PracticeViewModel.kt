@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.englishwei.app.data.PracticeSync
 import com.englishwei.app.data.Target
+import com.englishwei.app.data.ServiceError
+import com.englishwei.app.data.serviceMessage
 import com.englishwei.app.media.audioFile
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -38,6 +40,7 @@ class PracticeViewModel @Inject constructor(@ApplicationContext private val cont
             try {
                 work()
             } catch (e: CancellationException) { throw e }
+            catch (e: ServiceError) { problem = serviceMessage(e) }
             catch (_: IllegalArgumentException) { problem = "请检查输入内容、录音状态或字幕时间。" }
             catch (_: Exception) { problem = "操作未完成，请检查本机存储空间或重新打开。" }
             finally { busy = false }

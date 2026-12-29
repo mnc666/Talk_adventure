@@ -27,8 +27,8 @@ class TrainingDeviceTest {
         it.writeBytes(wav(ByteArray(3200)))
     }
 
-    private fun legacy() {
-        val source = instrumentation.context.assets.open("com.englishwei.app.data.EnglishDatabase/1.json")
+    private fun legacy(version: Int = 1) {
+        val source = instrumentation.context.assets.open("com.englishwei.app.data.EnglishDatabase/$version.json")
             .bufferedReader().use { it.readText() }
         val schema = JSONObject(source).getJSONObject("database")
         ctx.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
@@ -50,8 +50,21 @@ class TrainingDeviceTest {
             db.execSQL("INSERT INTO Sense VALUES('c','c','noun','drink','咖啡'),('p','p','phrase','measure','一杯')")
             db.execSQL("INSERT INTO SceneItem VALUES('p','TRAIN','p','A cup of',0,8,'','','TRAIN',1),('c','TRAIN','c','coffee',9,15,'','','TRAIN',0)")
             db.execSQL("INSERT INTO MemoryState VALUES('c','NEW',NULL,1,2.5,0,0,NULL),('p','MASTERED',45,32,2.5,3,3,30)")
-            db.version = 1
+            if (version == 2) db.execSQL("INSERT INTO PendingJob VALUES('legacy-request','ASR','movie','movie',1,'QUEUED',0,'old-order','')")
+            db.version = version
         }
+    }
+
+    @Test fun migrateV2AndKeepOldTasksOutOfNewBinding() = runBlocking {
+        legacy(2)
+        val db = open()
+        try {
+            val old = requireNotNull(db.practice().job("legacy-request"))
+            assertTrue(old.bindingId.isEmpty())
+            assertEquals(0L, old.nextEligibleAt)
+            assertEquals(listOf(old), db.practice().foreignQueue("fresh"))
+            assertEquals("A cup of coffee.", db.store().get("TRAIN")!!.english)
+        } finally { db.close(); ctx.deleteDatabase(name) }
     }
 
     @Test fun migrationResumeAndHistoricalScores() = runBlocking {

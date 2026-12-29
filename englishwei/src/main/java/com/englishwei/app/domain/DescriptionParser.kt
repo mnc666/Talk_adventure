@@ -27,23 +27,11 @@ private fun JsonObject.tag(defaultOccurrence: Int? = null): AnnotationDto {
     return AnnotationDto(field("text", 160), order, meaning, field("lemma", 160), field("pos", 32), sense)
 }
 
-// Responses may contain reasoning and tool records. Only assistant output_text is a lesson.
-fun decodeArkResponse(json: String, level: Level): Description {
+// Check the gateway contract again before exposing word ranges to the UI.
+fun decodeDescription(json: String, level: Level): Description {
     try {
-        val root = JsonParser.parseString(json).asJsonObject
-        if (root.has("status") && root.string("status") != "completed")
-            throw VisionFailure("豆包未完成识图，圈选图已保留。请稍后重试。")
-        val body = buildString {
-            for (record in root.getAsJsonArray("output")) {
-                val message = record.asJsonObject
-                if (message.string("type") != "message" || message.string("role") != "assistant") continue
-                for (part in message.getAsJsonArray("content")) {
-                    val block = part.asJsonObject
-                    if (block.string("type") == "output_text") append(block.string("text").orEmpty())
-                }
-            }
-        }.trim().replace(Regex("^```(?:json)?\\s*|\\s*```$", RegexOption.IGNORE_CASE), "")
-        val scene = JsonParser.parseString(body).asJsonObject
+        val scene = JsonParser.parseString(json).asJsonObject
+        require(scene.string("level") == level.name)
         if (scene.get("unclear")?.asBoolean == true)
             throw VisionFailure("看不清圈内物体，请重新拍摄并圈选。")
         val en = scene.field("english", 1200)
@@ -80,6 +68,6 @@ fun decodeArkResponse(json: String, level: Level): Description {
     } catch (e: VisionFailure) {
         throw e
     } catch (_: RuntimeException) {
-        throw VisionFailure("豆包返回的原文或逐词释义不完整，圈选图已保留，请重试。")
+        throw VisionFailure("返回的原文或逐词释义不完整，圈选图已保留，请重试。")
     }
 }

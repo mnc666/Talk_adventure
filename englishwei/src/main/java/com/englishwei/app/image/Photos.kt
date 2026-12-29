@@ -6,7 +6,6 @@ import androidx.exifinterface.media.ExifInterface
 import com.englishwei.app.data.MediaAsset
 import com.englishwei.app.data.Store
 import com.englishwei.app.domain.Level
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -14,8 +13,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
+
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -76,13 +74,11 @@ fun decode(file: File, maxSide: Int = 2048): Bitmap {
     }
 }
 
-@Singleton
-class Photos @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val store: Store
+class Photos(
+    context: Context, private val store: Store, directory: File
 ) {
     private val temporary = File(context.cacheDir, "capture")
-    private val saved = File(context.filesDir, "crops")
+    private val saved = File(directory, "crops")
     private val mutex = Mutex()
     private var prepared = false
 

@@ -3,9 +3,8 @@ package com.englishwei.app.data
 import androidx.room.withTransaction
 import com.englishwei.app.domain.validateTimes
 import java.io.File
-import javax.inject.Inject
 
-class Videos @Inject constructor(val db: EnglishDatabase) {
+class Videos(val db: EnglishDatabase, private val binding: String = "") {
     private val dao = db.practice()
 
     suspend fun save(scene: String, file: File, duration: Long) = db.withTransaction {
@@ -20,7 +19,7 @@ class Videos @Inject constructor(val db: EnglishDatabase) {
         if ((v.consentAt != null) == allow) return@withTransaction
         val revision = v.revision + 1
         val cues = dao.cues(id)
-        dao.cancelAll(id)
+        dao.owned(id).filter { it.type != "REVOKE" }.forEach { dao.finish(it.id) }
         val state = when {
             !allow -> "LOCAL"
             cues.isEmpty() -> "PENDING"
@@ -28,12 +27,15 @@ class Videos @Inject constructor(val db: EnglishDatabase) {
         }
         dao.update(v.copy(consentAt = if (allow) System.currentTimeMillis() else null,
             revision = revision, captionState = state))
-        if (allow && cues.isEmpty()) dao.add(PendingJob(type = "ASR", owner = id, targetId = id, revision = revision))
+        if (!allow && binding.isNotEmpty()) dao.add(PendingJob(bindingId = binding, type = "REVOKE",
+            owner = id, targetId = id, consentVersion = revision, revision = revision))
+        if (allow && cues.isEmpty()) dao.add(PendingJob(bindingId = binding, consentVersion = revision, type = "ASR", owner = id, targetId = id, revision = revision))
         if (allow) cues.filter { it.chinese.isBlank() }.forEach { translate(it) }
     }
 
     private suspend fun translate(cue: CaptionCue) {
-        dao.add(PendingJob(type = "TRANSLATE", owner = cue.videoId,
+        val video = requireNotNull(dao.video(cue.videoId))
+        dao.add(PendingJob(bindingId = binding, consentVersion = video.revision, type = "TRANSLATE", owner = cue.videoId,
             targetId = cue.videoId + "/" + cue.ordinal, revision = cue.revision))
     }
 
