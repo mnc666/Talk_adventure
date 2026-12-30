@@ -1,6 +1,9 @@
 package com.englishwei.app.ui
 
 import android.net.Uri
+import android.text.format.DateUtils
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -21,27 +24,40 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.englishwei.app.data.BetaApi
 import com.englishwei.app.data.CaptionCue
+import com.englishwei.app.data.ServiceError
+import com.englishwei.app.domain.CaptionDisplay
 import com.englishwei.app.domain.validateTimes
 import com.englishwei.app.media.videoFile
 import kotlinx.coroutines.delay
 
 @androidx.media3.common.util.UnstableApi
 @Composable
-fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
+fun FilmScreen(vm: PracticeViewModel, api: BetaApi, id: String, back: () -> Unit) {
     val instance by remember(id) { vm.dao.watchVideo(id) }.collectAsStateWithLifecycle(null)
     val video = instance ?: return
     val cues by remember(id) { vm.dao.captions(id) }.collectAsStateWithLifecycle(emptyList())
     val jobs by remember(id) { vm.dao.jobs(id) }.collectAsStateWithLifecycle(emptyList())
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val player = remember(id) { ExoPlayer.Builder(context).build() }
+    val player = remember(id, owner) {
+        ExoPlayer.Builder(context).setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true).build()
+    }
+    val mix = remember(video.mediaId) { FilmMix(context, video.mediaId) }
     var position by rememberSaveable(id) { mutableLongStateOf(0L) }
-    var mode by rememberSaveable(id) { mutableIntStateOf(1) }
+    var tab by rememberSaveable(id) { mutableIntStateOf(0) }
+    var showEnglish by rememberSaveable(id) { mutableStateOf(true) }
+    var showChinese by rememberSaveable(id) { mutableStateOf(true) }
+    val display = CaptionDisplay(showEnglish, showChinese)
+    var unavailable by remember(id) { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<CaptionCue?>(null) }
     var consent by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf(false) }
@@ -56,31 +72,63 @@ fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer); player.release() }
     }
-    LaunchedEffect(player) {
-        while (true) {
-            position = player.currentPosition
-            delay(60)
+    FilmSoundtrack(player, mix)
+    LaunchedEffect(player, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                position = player.currentPosition
+                delay(50)
+            }
         }
     }
-    val showing = cues.firstOrNull { position >= it.startMs && position < it.endMs }
+    val showing by remember(cues) {
+        derivedStateOf { cues.firstOrNull { position >= it.startMs && position < it.endMs } }
+    }
+    val text = showing?.let { display.lines(it.english, it.chinese) }
+    fun checkService(needsAudio: Boolean, proceed: suspend () -> Unit) {
+        unavailable = null
+        vm.edit {
+            val binding = api.access.value.binding
+            val status = try {
+                api.send(binding, "v1/captions/status")
+            } catch (e: ServiceError) {
+                if (e.status != 404) throw e
+                unavailable = "请先配置并重启字幕服务，本次没有上传音频。"
+                return@edit
+            }
+            val missing = buildList {
+                if (needsAudio && !status.optBoolean("asr")) add("录音文件转写")
+                if (!status.optBoolean("translation")) add("机器翻译")
+            }
+            if (missing.isNotEmpty()) {
+                unavailable = "尚未配置" + missing.joinToString("和") + "，本次没有上传音频。"
+            } else if (vm.sync.matches(binding)) proceed()
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Bar("视频回看", back)
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
             AndroidView({ PlayerView(it).apply { this.player = player } }, Modifier.fillMaxSize())
-            if (showing != null && mode != 2) Column(Modifier.align(Alignment.BottomCenter)
+            if (text != null && !text.empty) Column(Modifier.align(Alignment.BottomCenter)
                 .padding(start = 12.dp, end = 12.dp, bottom = 64.dp)
                 .background(Color.Black.copy(alpha = .74f), Rounded).padding(12.dp)) {
-                Text(showing.english, color = Color.White, fontSize = 18.sp)
-                if (mode == 1 && showing.chinese.isNotBlank()) Text(showing.chinese, color = Lime)
+                text.english?.let { Text(it, color = Color.White, fontSize = 18.sp, lineHeight = 23.sp) }
+                text.chinese?.let { Text(it, color = Lime, fontSize = 17.sp, lineHeight = 22.sp) }
             }
         }
-        Column(Modifier.fillMaxWidth().weight(.87f).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (failure) Text("本机视频无法播放，请检查文件。", color = MaterialTheme.colorScheme.error)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("英文", "双语", "关闭").forEachIndexed { i, name ->
-                    FilterChip(mode == i, { mode = i }, label = { Text(name) })
-                }
+        if (failure) Text("本机视频无法播放，请检查文件。", color = MaterialTheme.colorScheme.error)
+        TabRow(tab) {
+            Tab(tab == 0, onClick = { tab = 0 }, text = { Text("双语字幕") })
+            Tab(tab == 1, onClick = { tab = 1 }, text = { Text(if (mix.track == null) "背景音乐" else "背景音乐 · 已添加") })
+        }
+        val panel = Modifier.fillMaxWidth().weight(.9f)
+        if (tab == 1) MusicPanel(player, mix, panel)
+        else Column(panel.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CaptionChoice("英文", showEnglish) { showEnglish = !showEnglish }
+                CaptionChoice("中文", showChinese) { showChinese = !showChinese }
+                if (!display.visible) Text("字幕已隐藏", color = Muted)
             }
             if (!vm.sync.online) Text("在线服务已暂停，可在本机修改字幕或撤回授权。先前的待办和撤回指令将在重新开启后同步。", color = Muted)
             if (video.consentAt == null) {
@@ -89,7 +137,7 @@ fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
                         it.state in setOf("QUEUED", "BLOCKED")
                 }
                 if (withdrawal == null) {
-                    Text("原视频仅保存在本机。未授权时不会发送音轨。", color = Muted)
+                    Text("按实际说出的英文逐句转写、翻译，随视频进度显示。只处理人声所在的原音轨。", color = Muted)
                 } else {
                     Text("本机已停止处理字幕。已发出的内容无法撤回。", color = Muted)
                     if (withdrawal.state == "BLOCKED") {
@@ -101,27 +149,36 @@ fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
                         Text("等待同步撤回，仅发送撤回指令。", color = Muted)
                     }
                 }
-                Button({ player.pause(); consent = true }, enabled = vm.sync.online && !vm.busy) {
-                    Text(if (cues.isEmpty()) "生成同步字幕" else "允许补译字幕")
+                Button({ player.pause(); checkService(cues.isEmpty()) { consent = true } },
+                    enabled = vm.sync.online && !vm.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (cues.isEmpty()) "生成同步双语字幕" else "允许补译字幕")
                 }
             } else {
+                if (cues.isNotEmpty()) {
+                    val done = cues.count { it.chinese.isNotBlank() }
+                    Text("已转写 ${cues.size} 句 · 中文已完成 $done/${cues.size}", color = Pine)
+                    if (done < cues.size) LinearProgressIndicator(done.toFloat() / cues.size, Modifier.fillMaxWidth())
+                }
                 TextButton({ vm.edit { vm.sync.consent(id, false) } }) { Text("撤回字幕授权") }
                 jobs.firstOrNull { it.type != "REVOKE" && it.state == "QUEUED" && vm.sync.matches(it.bindingId) }?.let {
                     Text(it.reason.ifBlank { if (cues.isEmpty()) "等待联网转写，可先看视频。" else "字幕翻译中…" }, color = Muted)
                 }
                 jobs.firstOrNull { it.type != "REVOKE" && it.state == "BLOCKED" && vm.sync.matches(it.bindingId) }?.let { job ->
                     Text(job.reason, color = Muted)
-                    TextButton({ vm.edit { vm.sync.retry(job.id) } }) { Text("继续处理") }
+                    TextButton({ checkService(job.type == "ASR") { vm.sync.retry(job.id) } },
+                        enabled = !vm.busy) { Text("继续处理") }
                 }
             }
-            vm.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            cues.forEach { line ->
+            (unavailable ?: vm.problem)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (display.visible) cues.forEach { line ->
+                val visible = display.lines(line.english, line.chinese)
                 StudyPanel {
-                    Text(line.english, color = if (line == showing) Pine else Charcoal)
-                    if (line.chinese.isNotEmpty()) Text(line.chinese, color = Muted)
+                    visible.english?.let { Text(it, color = if (line == showing) Pine else Charcoal) }
+                    visible.chinese?.let { Text(it, color = if (line == showing) Pine else Muted) }
+                    if (visible.empty) Text("中文待补译", color = Muted)
                     Row {
                         TextButton({ player.seekTo(line.startMs); player.play() }) {
-                            Text("${line.startMs} – ${line.endMs} ms")
+                            Text("播放第 ${line.ordinal + 1} 句 · " + DateUtils.formatElapsedTime(line.startMs / 1000))
                         }
                         TextButton({ player.pause(); editing = line }) { Text("修改") }
                     }
@@ -130,7 +187,7 @@ fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
         }
     }
     if (consent) AlertDialog(onDismissRequest = { consent = false }, title = { Text("允许处理本段字幕？") },
-        text = { Text("仅将这段视频的音频交给讯飞转写，并把实际识别的句子交给讯飞翻译。不会上传视频画面。断网后会在联网时继续，服务商可能按其政策保留数据。撤回后会取消未发送任务，已发出的请求无法撤回。") },
+        text = { Text("将视频原声交给讯飞转写，再将识别出的英文逐句翻译为中文。不会上传视频画面或添加的背景音乐。断网后会在联网时继续，服务商可能按其政策保留数据。撤回后会取消未发送任务，已发出的请求无法撤回。") },
         dismissButton = { TextButton({ consent = false }) { Text("只看视频") } },
         confirmButton = { Button({ consent = false; vm.edit { vm.sync.consent(id, true) } }) { Text("同意并生成") } })
     editing?.let { line ->
@@ -139,6 +196,13 @@ fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
             vm.edit { vm.sync.videos.edit(revised, translateOnline = vm.sync.online); vm.sync.schedule(); editing = null }
         }
     }
+}
+
+@Composable
+private fun CaptionChoice(label: String, selected: Boolean, change: () -> Unit) {
+    FilterChip(selected, change, label = { Text(label) }, leadingIcon = if (selected) {
+        { Icon(Icons.Default.Check, contentDescription = null, Modifier.size(18.dp)) }
+    } else null)
 }
 
 @Composable

@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             composable("film/{id}") { entry ->
-                                FilmScreen(practice, requireNotNull(entry.arguments?.getString("id"))) { nav.popBackStack() }
+                                FilmScreen(practice, vm.beta, requireNotNull(entry.arguments?.getString("id"))) { nav.popBackStack() }
                             }
                         }
                         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
