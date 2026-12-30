@@ -10,6 +10,7 @@ import java.util.*
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +38,7 @@ fun recoveryTime(ms: Long): String = if (ms <= 0) "稍后" else
 
 fun serviceMessage(e: Throwable, feature: String = ""): String = when (e) {
     is ServiceError -> when (e.code) {
+        "LOCAL_ONLY" -> "在线服务已关闭，已保留本机内容。"
         "NO_ENDPOINT" -> "这份安装包尚未接入内测服务，请联系管理员获取已配置的版本。"
         "INVALID_INVITE", "INVITE_EXPIRED" -> "邀请码无效或已过期，请核对或联系管理员重新发放。"
         "INVITE_BOUND" -> "该邀请码已绑定其他设备，请联系管理员换机。"
@@ -70,6 +72,9 @@ internal fun JSONObject.body() = toString().toRequestBody("application/json; cha
 class BetaApi @Inject constructor(@ApplicationContext context: Context) {
     private val vault = SessionVault(context.noBackupFilesDir)
     private val url = BuildConfig.SERVICE_URL
+    private val prefs = context.getSharedPreferences("online-service", Context.MODE_PRIVATE)
+    private val permission = OnlinePermission(url, prefs.getString("grant", null))
+    val grants = permission.grants
     private val lock = Mutex()
     private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).connectTimeout(8, TimeUnit.SECONDS)
@@ -83,6 +88,12 @@ class BetaApi @Inject constructor(@ApplicationContext context: Context) {
     val access = mutable.asStateFlow()
     val configured get() = url.isNotBlank()
     @Volatile private var token = file.optString("token")
+
+    suspend fun setOnline(enabled: Boolean) = withContext(Dispatchers.IO) {
+        permission.change(enabled, { grant ->
+            if (!prefs.edit().putString("grant", grant).commit()) throw IOException("Cannot save choice")
+        }, http.dispatcher::cancelAll)
+    }
 
     private fun state() = Access(file.optString("bindingId"), file.optString("testerId"),
         file.optString("profile"), file.optBoolean("revoked") || file.optString("origin", url) != url)
@@ -98,10 +109,11 @@ class BetaApi @Inject constructor(@ApplicationContext context: Context) {
             .put("installSecret", file.getString("installSecret"))
     }
 
-    suspend fun activate(code: String) = withContext(Dispatchers.IO) {
+    suspend fun activate(code: String, grant: String? = grants.value) = withContext(Dispatchers.IO) {
         lock.withLock {
             if (!configured) throw ServiceError("NO_ENDPOINT")
-            val reply = call("v1/beta/activate", credentials().put("code", code.trim()).body())
+            permission.checkGrant(grant)
+            val reply = call(grant, "v1/beta/activate", credentials().put("code", code.trim()).body())
             val tester = UUID.fromString(reply.getString("testerId")).toString()
             val binding = UUID.fromString(reply.getString("bindingId")).toString()
             val first = file.optString("firstTester", tester)
@@ -121,12 +133,13 @@ class BetaApi @Inject constructor(@ApplicationContext context: Context) {
         if (!access.value.active || binding != access.value.binding) throw ServiceError("BINDING_REVOKED", 401)
     }
 
-    private suspend fun renew(binding: String, used: String, expired: Boolean) = lock.withLock {
+    private suspend fun renew(binding: String, used: String, expired: Boolean, grant: String?) = lock.withLock {
+        permission.checkGrant(grant)
         requireBinding(binding)
         if (token != used) return@withLock
         try {
             if (!expired) throw ServiceError("BINDING_REVOKED", 401)
-            val reply = call("v1/beta/refresh", credentials().put("bindingId", binding).body())
+            val reply = call(grant, "v1/beta/refresh", credentials().put("bindingId", binding).body())
             if (reply.getString("bindingId") != binding) throw ServiceError("BINDING_REVOKED", 401)
             token = reply.getString("token")
             vault.save(file.put("token", token).toString())
@@ -142,19 +155,20 @@ class BetaApi @Inject constructor(@ApplicationContext context: Context) {
     }
 
     suspend fun send(binding: String, path: String, body: RequestBody? = null, delete: Boolean = false,
-                     valid: suspend () -> Boolean = { true }): JSONObject {
+                     grant: String? = grants.value, valid: suspend () -> Boolean = { true }): JSONObject {
+        permission.checkGrant(grant)
         repeat(2) { n ->
             val used = token
             requireBinding(binding)
             if (!valid()) throw CancellationException("Superseded")
             requireBinding(binding)
             try {
-                val result = call(path, body, used, delete)
+                val result = call(grant, path, body, used, delete)
                 requireBinding(binding)
                 return result
             } catch (e: ServiceError) {
                 if (e.status != 401 || n > 0) throw e
-                renew(binding, used, e.code == "SESSION_EXPIRED")
+                renew(binding, used, e.code == "SESSION_EXPIRED", grant)
             }
         }
         throw ServiceError("SESSION_REQUIRED")
@@ -169,7 +183,7 @@ class BetaApi @Inject constructor(@ApplicationContext context: Context) {
         }
     }
 
-    private suspend fun call(path: String, data: RequestBody?, bearer: String? = null,
+    private suspend fun call(grant: String?, path: String, data: RequestBody?, bearer: String? = null,
                              delete: Boolean = false): JSONObject {
         if (!configured) throw ServiceError("NO_ENDPOINT")
         require(path.startsWith("v1/") && !path.contains(".."))
@@ -178,12 +192,12 @@ class BetaApi @Inject constructor(@ApplicationContext context: Context) {
             if (delete) delete() else if (data != null) post(data)
         }.build()
         val call = http.newCall(request)
-        return suspendCancellableCoroutine { result ->
+        val response = suspendCancellableCoroutine<Result<JSONObject>> { result ->
             result.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) = result.resumeWith(Result.failure(e))
+            val callback = object : Callback {
+                override fun onFailure(call: Call, e: IOException) = result.resume(Result.failure(e))
                 override fun onResponse(call: Call, response: Response) {
-                    result.resumeWith(runCatching {
+                    val reply = runCatching {
                         response.use {
                             if (it.code == 204) return@use JSONObject()
                             val raw = it.body?.source() ?: throw IOException()
@@ -198,9 +212,13 @@ class BetaApi @Inject constructor(@ApplicationContext context: Context) {
                             }
                             json
                         }
-                    })
+                    }
+                    result.resume(reply)
                 }
-            })
+            }
+            permission.dispatch(grant) { call.enqueue(callback) }
         }
+        permission.checkGrant(grant)
+        return response.getOrThrow()
     }
 }

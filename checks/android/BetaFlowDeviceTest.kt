@@ -9,7 +9,9 @@ import com.englishwei.app.data.Target
 import com.englishwei.app.domain.Level
 import com.englishwei.app.image.Point
 import com.englishwei.app.media.wav
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,7 +28,13 @@ class BetaFlowDeviceTest {
         val args = InstrumentationRegistry.getArguments()
         val app = ctx.applicationContext as EnglishWei
         val beta = app.profiles.session
-        beta.activate(requireNotNull(args.getString("fixtureInvite")))
+        assertNull(beta.grants.value)
+        val code = requireNotNull(args.getString("fixtureInvite"))
+        val blocked = runCatching { beta.activate(code) }.exceptionOrNull()
+        assertEquals("LOCAL_ONLY", (blocked as? ServiceError)?.code)
+        assertFalse(beta.access.value.active)
+        beta.setOnline(true)
+        beta.activate(code)
         val binding = beta.access.value.binding
         assertEquals(binding, BetaApi(ctx).access.value.binding)
         val profile = app.profiles.current()
@@ -51,7 +59,28 @@ class BetaFlowDeviceTest {
         voice.parentFile!!.mkdirs()
         voice.writeBytes(wav(ByteArray(3200){1}))
         val job = t.record(Target.card(card), voice)
-        sync.process(job)
+        val oldGrant = requireNotNull(beta.grants.value)
+        val pendingJob = requireNotNull(t.dao.job(job))
+        sync.setOnline(false)
+        assertNull(BetaApi(ctx).grants.value)
+        assertTrue(beta.access.value.active)
+        assertFalse(sync.matches(binding))
+        assertEquals("LOCAL_ONLY", (runCatching { beta.quotas() }.exceptionOrNull() as? ServiceError)?.code)
+        assertTrue(sync.process(job, oldGrant))
+        assertEquals(pendingJob, t.dao.job(job))
+        val line = Target.line(id, 0, scene.english)
+        t.recordLocal(line, voice.copyTo(File(voice.parentFile, UUID.randomUUID().toString()+".wav")))
+        beta.setOnline(true)
+        assertNotEquals(oldGrant, BetaApi(ctx).grants.value)
+        assertTrue(sync.process(job, oldGrant))
+        assertEquals(pendingJob, t.dao.job(job))
+        assertEquals(0, beta.quotas().first { it.feature == "SPEECH" }.used)
+        sync.schedule()
+        withTimeout(45_000) {
+            while (t.dao.active(card.item.id)?.status == "PENDING") delay(250)
+        }
+        assertEquals("LOCAL", t.dao.active(line.id)!!.status)
+        assertTrue(t.dao.queue().isEmpty())
         val result = requireNotNull(t.dao.active(card.item.id))
         assertEquals(66, result.score)
         assertTrue(result.detail.contains("漏读"))

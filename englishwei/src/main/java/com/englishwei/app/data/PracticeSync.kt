@@ -32,9 +32,10 @@ class PracticeWorker(context: Context, args: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val sync = EntryPointAccessors.fromApplication(applicationContext, JobAccess::class.java).sync()
         val id = inputData.getString("id") ?: return Result.failure()
-        if (!sync.matches(inputData.getString("binding"))) return Result.success()
+        val grant = inputData.getString("grant") ?: return Result.success()
+        if (!sync.matches(inputData.getString("binding"), grant)) return Result.success()
         return try {
-            if (sync.process(id)) Result.success() else Result.retry()
+            if (sync.process(id, grant)) Result.success() else Result.retry()
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { if (runAttemptCount < 4) Result.retry() else Result.failure() }
     }
@@ -48,20 +49,32 @@ class PracticeSync @Inject constructor(
     private val db = training.db
     private val manager get() = WorkManager.getInstance(context)
     private val binding = profile.binding
-    fun matches(id: String?) = id != null && id.isNotEmpty() && id == binding &&
+    val online get() = matches(binding)
+
+    suspend fun setOnline(enabled: Boolean) {
+        val old = api.grants.value
+        api.setOnline(enabled)
+        if (!enabled && old != null) manager.cancelAllWorkByTag("grant:$old")
+        if (enabled) schedule()
+    }
+
+    fun matches(id: String?, grant: String? = api.grants.value) =
+        grant != null && grant == api.grants.value && !id.isNullOrEmpty() && id == binding &&
         api.access.value.active && api.access.value.binding == id
 
     private fun enqueue(job: PendingJob) {
-        if (!matches(job.bindingId) || job.state != "QUEUED") return
+        val grant = api.grants.value ?: return
+        if (!matches(job.bindingId, grant) || job.state != "QUEUED") return
         val delay = (job.nextEligibleAt - System.currentTimeMillis()).coerceAtLeast(0L)
         val task = OneTimeWorkRequestBuilder<PracticeWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .setInputData(workDataOf("id" to job.id, "binding" to binding))
+            .setInputData(workDataOf("id" to job.id, "binding" to binding, "grant" to grant))
+            .addTag("grant:$grant")
             .addTag("binding:$binding").addTag(if (job.type == "REVOKE") "withdraw" else "scene:" + job.owner)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS).build()
         // Use a new work name for the next deadline, so finishing this worker cannot cancel its successor.
-        val name = "practice:" + job.id + ":" + job.nextEligibleAt
+        val name = "practice:$grant:" + job.id + ":" + job.nextEligibleAt
         manager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, task)
     }
 
@@ -111,8 +124,8 @@ class PracticeSync @Inject constructor(
             System.currentTimeMillis() - it.lastModified() > 60000L }.forEach { it.delete() }
     }
 
-    private suspend fun current(job: PendingJob): Boolean {
-        if (!matches(job.bindingId) || dao.job(job.id) != job) return false
+    private suspend fun current(job: PendingJob, grant: String): Boolean {
+        if (!matches(job.bindingId, grant) || dao.job(job.id) != job) return false
         return when (job.type) {
             "ASR", "TRANSLATE" -> {
                 val v = dao.video(job.owner) ?: return false
@@ -125,22 +138,22 @@ class PracticeSync @Inject constructor(
         }
     }
 
-    private suspend fun submit(initial: PendingJob, prepared: (PendingJob) -> Unit): JSONObject {
+    private suspend fun submit(initial: PendingJob, grant: String, prepared: (PendingJob) -> Unit): JSONObject {
         var job = initial
         val path: String
         val data = JSONObject().put("requestId", job.id).put("revision", job.revision)
         if (job.type == "REVOKE") {
             val video = UUID.fromString(job.owner)
             return api.send(binding, "v1/jobs/$video?videoId=$video&consentVersion=" + job.consentVersion,
-                delete = true) { current(job) }
+                delete = true, grant = grant) { current(job, grant) }
         }
         if (job.remoteId.isNotBlank())
-            return api.send(binding, "v1/jobs/" + UUID.fromString(job.remoteId)) { current(job) }
+            return api.send(binding, "v1/jobs/" + UUID.fromString(job.remoteId), grant = grant) { current(job, grant) }
         if (PracticeRetry.shouldLookUp(job.type, job.nextEligibleAt, job.retryCount)) {
             // No audio or text is read if the previous result can be recovered.
             try {
                 val route = "v1/jobs/by-request/" + job.type + "/" + UUID.fromString(job.id)
-                return api.send(binding, route) { current(job) }
+                return api.send(binding, route, grant = grant) { current(job, grant) }
             } catch (e: ServiceError) {
                 if (!PracticeRetry.maySubmitAfterLookup(e.status, e.code)) throw e
             }
@@ -165,13 +178,13 @@ class PracticeSync @Inject constructor(
             "ASR" -> {
                 path = "v1/captions/transcribe"
                 val video = requireNotNull(dao.video(job.owner))
-                if (!current(job)) throw CancellationException()
+                if (!current(job, grant)) throw CancellationException()
                 val track = extractSound(File(profile.directory, "videos/" + video.mediaId + ".mp4"))
                 if (track.offsetMs != job.audioOffsetMs) {
                     // Save the track origin before dispatch, including across a phone restart.
                     val saved = job.copy(audioOffsetMs = track.offsetMs)
                     db.withTransaction {
-                        if (!current(job)) throw CancellationException("Superseded")
+                        if (!current(job, grant)) throw CancellationException("Superseded")
                         dao.update(saved)
                     }
                     job = saved
@@ -189,17 +202,28 @@ class PracticeSync @Inject constructor(
                 data.put("source", job.type).put("line", i).put("english", text)
             }
         }
-        return api.send(binding, path, data.body()) { current(job) }
+        // Record the dispatch boundary before sending. After a pause or process death, look
+        // up the original request first, even if we never received its job ID.
+        if (job.nextEligibleAt == 0L) {
+            val sent = job.copy(nextEligibleAt = 1L)
+            db.withTransaction {
+                if (!current(job, grant)) throw CancellationException("Superseded")
+                dao.update(sent)
+            }
+            job = sent
+            prepared(sent)
+        }
+        return api.send(binding, path, data.body(), grant = grant) { current(job, grant) }
     }
 
-    private suspend fun writeBack(job: PendingJob, reply: JSONObject) {
-        if (!current(job)) return
+    private suspend fun writeBack(job: PendingJob, reply: JSONObject, grant: String) {
+        if (!current(job, grant)) return
         val offset = job.audioOffsetMs
         if (reply.optString("status") in setOf("PROCESSING", "UNKNOWN")) {
             val remote = UUID.fromString(reply.getString("jobId")).toString()
             val unknown = reply.getString("status") == "UNKNOWN"
             val reason = if (unknown) "服务正在核对订单，稍后自动查询" else "处理中，稍后自动查询"
-            save(job, job.copy(remoteId = remote, reason = reason, audioOffsetMs = offset,
+            save(grant, job, job.copy(remoteId = remote, reason = reason, audioOffsetMs = offset,
                 nextEligibleAt = PracticeRetry.pollAt(System.currentTimeMillis(),
                     serverTime(reply.optString("retryAt")), unknown)))
             return
@@ -209,7 +233,7 @@ class PracticeSync @Inject constructor(
             "ASSESS" -> {
                 val attempt = dao.attempt(job.targetId) ?: return
                 val result = decodeAssessment(reply, attempt.targetType)
-                if (current(job)) training.assessed(job, result.score == null, result.score, result.detail)
+                if (current(job, grant)) training.assessed(job, result.score == null, result.score, result.detail)
             }
             "ASR" -> {
                 val video = requireNotNull(dao.video(job.owner))
@@ -223,25 +247,25 @@ class PracticeSync @Inject constructor(
                     rows.add(CaptionCue(video.id, rows.size, cue.startMs, cue.endMs, cue.english))
                 }
                 if (rows.isEmpty()) throw ServiceError("NO_USABLE_CUES", 422)
-                if (!current(job)) return
+                if (!current(job, grant)) return
                 videos.applyCues(job, rows)
                 schedule()
             }
             else -> {
                 val zh = reply.getString("chinese").also { require(it.isNotBlank()) }
                 if (job.type == "LINE") db.withTransaction {
-                    if (current(job)) {
+                    if (current(job, grant)) {
                         dao.put(LineTranslation(job.owner, job.targetId.substringAfterLast('/').toInt(), zh))
                         dao.finish(job.id)
                     }
-                } else if (current(job)) videos.translated(job, zh)
+                } else if (current(job, grant)) videos.translated(job, zh)
             }
         }
     }
 
-    private suspend fun save(old: PendingJob, next: PendingJob) {
+    private suspend fun save(grant: String, old: PendingJob, next: PendingJob) {
         val valid = db.withTransaction {
-            if (dao.job(old.id) != old || !matches(old.bindingId)) return@withTransaction false
+            if (dao.job(old.id) != old || !matches(old.bindingId, grant)) return@withTransaction false
             dao.update(next)
             if (old.type == "ASSESS") dao.attempt(old.targetId)?.let {
                 dao.update(it.copy(status = if (next.state == "BLOCKED") "BLOCKED" else "PENDING",
@@ -259,20 +283,22 @@ class PracticeSync @Inject constructor(
     }.getOrDefault(false)
 
     // A clock change can make WorkManager fire early. Keep the worker alive until its deadline.
-    suspend fun process(id: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun process(id: String, expectedGrant: String? = api.grants.value): Boolean = withContext(Dispatchers.IO) {
+        val grant = expectedGrant ?: return@withContext true
         var job = dao.job(id)?.takeIf { it.state == "QUEUED" } ?: return@withContext true
-        if (!current(job)) return@withContext true
+        if (!current(job, grant)) return@withContext true
         if (job.nextEligibleAt > System.currentTimeMillis()) return@withContext false
         try {
-            val reply = submit(job) { job = it }
-            writeBack(job, reply)
+            val reply = submit(job, grant) { job = it }
+            writeBack(job, reply, grant)
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
         } catch (e: Exception) {
+            if (!matches(job.bindingId, grant)) return@withContext true
             val failure = e as? ServiceError
             if (job.type == "ASSESS" && failure?.code == "INVALID_AUDIO") {
                 val type = dao.attempt(job.targetId)?.targetType
-                if (current(job)) training.assessed(job, true, null, PronunciationFeedback.invalid(type, null))
+                if (current(job, grant)) training.assessed(job, true, null, PronunciationFeedback.invalid(type, null))
                 return@withContext true
             }
             val retry = PracticeRetry.failure(System.currentTimeMillis(), job.retryCount,
@@ -287,7 +313,7 @@ class PracticeSync @Inject constructor(
             // before deciding to send again, even if the original job ID was known.
             val lookUpAgain = failure?.status == 503 &&
                 failure.code in setOf("SERVICE_UNAVAILABLE", "JOB_EXPIRED")
-            save(job, job.copy(reason = reason, state = if (retry.automatic()) "QUEUED" else "BLOCKED",
+            save(grant, job, job.copy(reason = reason, state = if (retry.automatic()) "QUEUED" else "BLOCKED",
                 nextEligibleAt = retry.eligibleAt, retryCount = retry.failures,
                 remoteId = if (lookUpAgain) "" else job.remoteId))
         }
