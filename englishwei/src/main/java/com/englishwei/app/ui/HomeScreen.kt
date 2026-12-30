@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -173,7 +174,7 @@ private fun HomeContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("英语味", fontSize = 25.sp, fontWeight = FontWeight.Black, color = Pine)
+                Text(stringResource(R.string.app_name), fontSize = 25.sp, fontWeight = FontWeight.Black, color = Pine)
                 Spacer(Modifier.weight(1f))
                 TextButton(configure, enabled = !busy) { Text(service) }
                 IconButton(settings, enabled = !busy) { Icon(Icons.Filled.Settings, "设置与隐私", tint = Pine) }
@@ -216,7 +217,7 @@ private fun HomeContent(
     }
 }
 
-@Preview(name = "英语味 · 首页", locale = "zh-rCN", widthDp = 390, heightDp = 820, showBackground = true)
+@Preview(name = "首页", locale = "zh-rCN", widthDp = 390, heightDp = 820, showBackground = true)
 @Composable
 private fun HomeScreenPreview() {
     var level by remember { mutableStateOf(Level.BASIC) }

@@ -12,10 +12,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.englishwei.app.BuildConfig
+import com.englishwei.app.R
 import com.englishwei.app.domain.message
 import com.englishwei.app.domain.spelling
 
@@ -36,13 +38,13 @@ private enum class Notice(val title: String, val sections: List<Pair<String, Str
     PRIVACY("内测隐私说明", listOf(
         "本机资料" to "相机用于拍照和录视频，麦克风用于跟读和录视频，使用时才申请权限。确认圈选后清除拍摄原图。圈选图、录音、练习结果、视频和字幕保存在本机应用目录。清除应用数据会一并删除本机记录，无法从服务器恢复。",
         "手写和朗读" to "Google ML Kit 在设备上识别笔迹。首次下载英文模型需单独点击。该组件可能联网检查更新，并向 Google 发送性能和使用指标。示范朗读使用系统提供的离线英语语音。",
-        "开启在线服务后" to "英语味服务使用邀请码、随机安装标识和验证凭据绑定测试资格，记录任务状态和额度。拍照识图仅在你确认或重试时将圈选图、难度和请求编号发送至服务，由火山方舟豆包生成双语原文。",
-        "语音与字幕" to "在线跟读会将录音与目标英文经英语味服务交给科大讯飞评测。缺少单句译文时发送对应英文翻译。视频需逐条授权，仅提交音轨转写和句子翻译，画面保留在本机。",
+        "开启在线服务后" to "本应用的服务器使用邀请码、随机安装标识和验证凭据绑定测试资格，记录任务状态和额度。拍照识图仅在你确认或重试时将圈选图、难度和请求编号发送至服务，由火山方舟豆包生成双语原文。",
+        "语音与字幕" to "在线跟读会将录音与目标英文通过本应用的服务器发送给科大讯飞评测。缺少单句译文时发送对应英文翻译。视频需逐条授权，仅提交音轨转写和句子翻译，画面保留在本机。",
         "暂停和撤回" to "在设置中关闭在线服务可暂停待办，重新开启后恢复当前绑定的任务。已发送的内容无法收回。可在视频回看页单独撤回字幕授权，本机立即停止该视频的待办，撤回指令在在线服务可用时同步。",
         "保存与反馈" to "内测服务对临时结果加密，超过 24 小时后定期清理。资格、用量和任务状态另行保存。供应商按各自服务条款处理收到的内容。如需查询、更正或申请删除相关记录，请联系发放邀请码的内测管理员。"
     )),
     TERMS("内测使用协议", listOf(
-        "使用范围" to "英语味供受邀用户个人学习和测试。请妥善保管专属邀请码，换机或遗失设备时联系发码管理员。在线功能受每日额度、网络和服务状态影响。",
+        "使用范围" to "本应用供受邀用户个人学习和测试。请妥善保管专属邀请码，换机或遗失设备时联系发码管理员。在线功能受每日额度、网络和服务状态影响。",
         "素材与授权" to "请只使用你有权处理的照片、录音和视频，避开证件、住址等敏感信息。录制他人的声音或影像前，请先取得对方同意。",
         "学习反馈" to "识图、翻译、转写和发音评测可能出错，仅供练习参考。请核对识别内容再保存。发现异常时可向发码管理员反馈，避免发送邀请码、密码或私人素材。",
         "停止使用" to "你可以关闭在线服务，继续查阅本机记录。如需退出内测或解除绑定，请联系发码管理员。卸载前请留意本机学习资料无法自动迁移。"
@@ -59,7 +61,7 @@ private fun Notices() {
         AlertDialog(onDismissRequest = { selected = null }, title = { Text(notice.title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("内测版 · 2026 年 12 月 30 日", color = Muted)
+                    Text("${stringResource(R.string.app_name)}内测版 · 2026 年 12 月 30 日", color = Muted)
                     notice.sections.forEach { (title, body) ->
                         Text(title, color = Pine, fontWeight = FontWeight.Bold)
                         Text(body)
@@ -137,7 +139,7 @@ fun SettingsScreen(vm: ExploreViewModel, practice: PracticeViewModel, back: () -
                 OutlinedButton(tryInk, Modifier.fillMaxWidth()) { Text("英文手写练习") }
             }
             StudyPanel {
-                Heading("关于英语味")
+                Heading("关于${stringResource(R.string.app_name)}")
                 Text("版本 " + BuildConfig.VERSION_NAME, color = Muted)
                 Notices()
                 FilingLink()

@@ -37,7 +37,7 @@ internal static class ApiContract
 {
     public static void AddMobileContract(this IServiceCollection services) =>
         services.AddOpenApi(o => o.AddDocumentTransformer((doc, context, ct) => {
-            doc.Info.Title = "英语味 M2 内测 API";
+            doc.Info.Title = "拾语味 M2 内测 API";
             doc.Servers = [];
             doc.Components ??= new();
             doc.Components.SecuritySchemes = new Dictionary<string, IOpenApiSecurityScheme> {

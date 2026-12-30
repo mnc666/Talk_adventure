@@ -1,4 +1,4 @@
-# 英语味 · 0.3.2-beta
+# 拾语味 · 0.3.2-beta
 
 在 Android Studio 打开仓库根目录，运行 `englishwei`。应用 ID 为 `com.englishwei.app`。旧应用仍在 `app` 模块。这个版本面向受邀测试者，移动端与内测服务必须配套。
 

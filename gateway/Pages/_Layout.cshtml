@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>@ViewData["Title"] · 英语味内测</title>
+  <title>@ViewData["Title"] · 拾语味内测</title>
   <style>
     *{box-sizing:border-box} body{font:16px/1.6 system-ui,sans-serif;color:#20382e;background:#f6f8f6;margin:0}
     header{background:#103f34;color:white} nav,main{max-width:1060px;margin:auto;padding:18px 24px}
@@ -17,7 +17,7 @@
     pre{overflow:auto;background:#eff9f1;padding:16px} small{color:#486654} nav button{padding:3px 10px}
   </style>
 </head>
-<body><header><nav><strong>英语味　内测管理</strong>
+<body><header><nav><strong>拾语味　内测管理</strong>
 @if (User.IsInRole("Admin")) {
   <a href="/admin">邀请码</a><a href="/admin/devices">设备与换机</a><a href="/admin/usage">用量与异常</a>
   <form method="post" asp-page="/Admin/Login" asp-page-handler="Logout"><button>退出</button></form>

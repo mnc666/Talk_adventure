@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.1",
   "info": {
-    "title": "英语味 M2 内测 API",
+    "title": "拾语味 M2 内测 API",
     "version": "1.0.0"
   },
   "paths": {

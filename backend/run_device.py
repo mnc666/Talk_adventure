@@ -145,7 +145,7 @@ def run():
     existing_tunnel = False
     if args.attach:
         if "package:" not in command(*device, "shell", "pm", "path", PACKAGE):
-            raise RuntimeError("手机上没有新版英语味，请先在 Android Studio 运行 englishwei。")
+            raise RuntimeError("手机上没有新版拾语味，请先在 Android Studio 运行 englishwei。")
         existing_tunnel = has_tunnel(device)
         state = gateway_status()
         if state is not None:
