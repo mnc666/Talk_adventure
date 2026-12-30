@@ -19,6 +19,9 @@ async def fixture(kind: str, req: Request):
     if not hmac.compare_digest(req.headers.get("authorization", ""), "Bearer " + os.environ["AdapterSecret"]):
         raise HTTPException(403)
     data = await req.json()
+    if kind == "CAPTION_STATUS":
+        assert data == {}
+        return {"asr": True, "translation": False, "private": "must not reach clients"}
     await asyncio.sleep(0.15)
     if kind == "VISION":
         return {**example, "level": data["level"]}

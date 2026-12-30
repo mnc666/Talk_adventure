@@ -53,6 +53,9 @@ async def run(kind: str, request: Request):
     supplied = request.headers.get("authorization", "").encode()
     if len(secret) < 32 or not hmac.compare_digest(supplied, ("Bearer " + secret).encode()):
         return JSONResponse({"error": "forbidden"}, 403)
+    if kind == "CAPTION_STATUS":
+        flags = xfyun.health()
+        return {"asr": flags["ASR"], "translation": flags["ITS"]}
     if kind not in routes and kind != "VISION":
         return JSONResponse({"error": "unknown"}, 404)
     if slots.locked() or (kind == "ASR" and uploads.locked()):

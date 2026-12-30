@@ -215,6 +215,7 @@ def transcribe(payload):
     else:
         body, pcm = wav_bytes(payload["audio"])
         args.update(signatureRandom=secrets.token_hex(8), appId=app, language="autodialect",
+                    eng_smoothproc="false", eng_colloqproc="false",
                     fileName="speech.wav", fileSize=str(len(body)), duration=str(len(pcm) // 32))
         route, mime = "upload", "application/octet-stream"
     query = urllib.parse.urlencode(sorted(args.items()))

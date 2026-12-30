@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Nodes;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using EnglishWei;
@@ -154,6 +155,22 @@ api.MapPost("/explorations/describe", async (HttpContext ctx, Jobs jobs) =>
     .Accepts<PhotoForm>("multipart/form-data").JobResponses<DescriptionData>().RequireRateLimiting("uploads");
 api.MapPost("/pronunciation/assess", (AssessmentRequest data, HttpContext ctx, Jobs jobs) =>
     jobs.Start(Who(ctx), data.Parse())).JobResponses<AssessmentData>().RequireRateLimiting("uploads");
+api.MapGet("/captions/status", async (Adapter adapter) =>
+{
+    // Configuration only. No recording, job, quota reservation or supplier request.
+    ProviderReply reply;
+    try { reply = await adapter.Send("CAPTION_STATUS", new JsonObject()); }
+    catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException
+                              or System.Text.Json.JsonException)
+    {
+        throw new Problem(503, "SERVICE_UNAVAILABLE");
+    }
+    if (reply.Status != 200 ||
+        reply.Data["asr"] is not JsonValue asr || !asr.TryGetValue<bool>(out var configured) ||
+        reply.Data["translation"] is not JsonValue translation || !translation.TryGetValue<bool>(out var translated))
+        throw new Problem(503, "SERVICE_UNAVAILABLE");
+    return new CaptionStatusData(configured, translated);
+}).Produces<ApiError>(401).Produces<ApiError>(503);
 api.MapPost("/captions/transcribe", (CaptionRequest data, HttpContext ctx, Jobs jobs) =>
     jobs.Start(Who(ctx), data.Parse())).JobResponses<CaptionData>().RequireRateLimiting("asr");
 api.MapPost("/captions/translate", (TranslationRequest data, HttpContext ctx, Jobs jobs) =>

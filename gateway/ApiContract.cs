@@ -13,6 +13,7 @@ public record DescriptionData(Guid JobId, string Level, string English, string C
 public record WordAssessment(int Index, string Text, string? Score, List<string> Issues);
 public record AssessmentData(Guid JobId, string Status, string Detail, List<WordAssessment> Words, int? Score = null);
 public record CueData(long StartMs, long EndMs, string English);
+public record CaptionStatusData(bool Asr, bool Translation);
 public record CaptionData(Guid JobId, string Status, List<CueData> Cues);
 public record TranslationData(Guid JobId, string Status, string Chinese);
 

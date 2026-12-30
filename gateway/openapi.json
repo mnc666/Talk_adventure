@@ -457,6 +457,50 @@
         ]
       }
     },
+    "/v1/captions/status": {
+      "get": {
+        "tags": [
+          "EnglishWei"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptionStatusData"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Mobile": []
+          }
+        ]
+      }
+    },
     "/v1/captions/transcribe": {
       "post": {
         "tags": [
@@ -1285,6 +1329,21 @@
           },
           "audio": {
             "type": "string"
+          }
+        }
+      },
+      "CaptionStatusData": {
+        "required": [
+          "asr",
+          "translation"
+        ],
+        "type": "object",
+        "properties": {
+          "asr": {
+            "type": "boolean"
+          },
+          "translation": {
+            "type": "boolean"
           }
         }
       },
