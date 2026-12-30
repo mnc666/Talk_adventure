@@ -15,12 +15,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 
 data class MusicTrack(val file: File, val name: String, val durationMs: Long)
+data class VideoSettings(val english: Boolean, val chinese: Boolean, val gain: Float, val positionMs: Long)
 
 /** Local soundtracks are deliberately separate from the MP4 used for captioning. */
 class VideoMusic(context: Context, mediaId: String) {
@@ -29,6 +31,14 @@ class VideoMusic(context: Context, mediaId: String) {
 
     suspend fun load(): MusicTrack? = withContext(Dispatchers.IO) {
         lock.withLock { files.load() }
+    }
+
+    suspend fun loadSettings(): VideoSettings? = withContext(Dispatchers.IO) {
+        lock.withLock { files.loadSettings() }
+    }
+
+    suspend fun saveSettings(settings: VideoSettings) = withContext(Dispatchers.IO) {
+        lock.withLock { files.saveSettings(settings) }
     }
 
     suspend fun clear() = withContext(Dispatchers.IO) {
@@ -79,9 +89,51 @@ internal class MusicFiles(
     private val dir = File(root, mediaId)
     private val current = File(dir, "current")
     private val pending = File(dir, "pending")
+    private val settingsFile = File(dir, "settings")
+    private val pendingSettings = File(dir, "settings.pending")
     private val safeId = Regex("[A-Za-z0-9_-]{1,128}")
 
     init { require(mediaId.matches(safeId)) }
+
+    // Keep playback preferences independent of music selection, including videos with no music.
+    fun loadSettings(): VideoSettings? {
+        if (!settingsFile.isFile || !File(videos, "$mediaId.mp4").isFile) return null
+        return try {
+            DataInputStream(settingsFile.inputStream()).use { input ->
+                if (input.readUnsignedByte() != 1) return null
+                val flags = input.readUnsignedByte()
+                val gain = input.readFloat()
+                val position = input.readLong()
+                if (flags > 3 || gain !in 0f..1f || position < 0 || input.read() != -1) return null
+                VideoSettings(flags and 1 != 0, flags and 2 != 0, gain, position)
+            }
+        } catch (_: EOFException) {
+            null
+        }
+    }
+
+    suspend fun saveSettings(settings: VideoSettings) {
+        require(settings.gain in 0f..1f && settings.positionMs >= 0)
+        val original = File(videos, "$mediaId.mp4")
+        if (!original.isFile || (!dir.isDirectory && !dir.mkdirs())) throw IOException()
+        try {
+            currentCoroutineContext().ensureActive()
+            pendingSettings.outputStream().use { stream ->
+                val output = DataOutputStream(stream)
+                output.writeByte(1) // Format version
+                output.writeByte((if (settings.english) 1 else 0) or (if (settings.chinese) 2 else 0))
+                output.writeFloat(settings.gain)
+                output.writeLong(settings.positionMs)
+                output.flush()
+                stream.fd.sync()
+            }
+            currentCoroutineContext().ensureActive()
+            if (!original.isFile) throw IOException()
+            publish(pendingSettings, settingsFile)
+        } finally {
+            pendingSettings.delete()
+        }
+    }
 
     private fun track(): MusicTrack? {
         if (!current.isFile) return null
@@ -100,7 +152,7 @@ internal class MusicFiles(
             orphan.delete()
         }
         val selected = track()
-        dir.listFiles()?.filter { it == pending || it.extension == "audio" && it != selected?.file }
+        dir.listFiles()?.filter { it == pending || it == pendingSettings || it.extension == "audio" && it != selected?.file }
             ?.forEach { it.delete() }
         return selected
     }
