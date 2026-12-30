@@ -105,9 +105,11 @@ class Lists {
 @Dao
 abstract class Store {
     @Query("""SELECT e.id,e.level,e.step,e.updatedAt,e.english,m.relativePath,
-        EXISTS(SELECT 1 FROM Attempt a WHERE a.explorationId=e.id AND a.active=1 AND a.targetType!='SENTENCE'
+        EXISTS(SELECT 1 FROM Attempt a WHERE a.explorationId=e.id AND a.active=1
+            AND (a.sceneItemId IS NOT NULL OR a.targetType='PASSAGE')
             AND a.status IN ('PENDING','BLOCKED')) AS pending,
-        EXISTS(SELECT 1 FROM Attempt a WHERE a.explorationId=e.id AND a.active=1 AND a.targetType!='SENTENCE'
+        EXISTS(SELECT 1 FROM Attempt a WHERE a.explorationId=e.id AND a.active=1
+            AND (a.sceneItemId IS NOT NULL OR a.targetType='PASSAGE')
             AND a.status='INVALID') AS invalid
         FROM Exploration e JOIN MediaAsset m ON m.id=e.cropMediaId ORDER BY e.updatedAt DESC""")
     abstract fun history(): Flow<List<Summary>>

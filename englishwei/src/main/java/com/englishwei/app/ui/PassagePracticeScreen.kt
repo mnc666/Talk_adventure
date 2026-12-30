@@ -21,13 +21,15 @@ import java.io.File
 @Composable
 fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List<Card>, lines: List<Sentence>,
                           photo: File, all: List<Attempt>, jobs: List<PendingJob>, audio: PracticeAudio,
-                          leave: () -> Unit, capture: () -> Unit, watch: (String) -> Unit) {
+                          leave: () -> Unit, capture: () -> Unit, watch: (String) -> Unit,
+                          selectWord: (Int, Boolean) -> Unit) {
     val videos by remember(scene.id) { vm.dao.videos(scene.id) }.collectAsStateWithLifecycle(emptyList())
     var chosen by rememberSaveable(scene.id) { mutableIntStateOf(-1) }
     var history by rememberSaveable(scene.id) { mutableStateOf(false) }
     val free = audio.recording == null && !vm.busy
     val completed = scene.step == Step.COMPLETE
-    val required = all.filter { it.active && it.kind == "SPEECH" && it.targetType != "SENTENCE" }
+    val required = all.filter { it.active && it.kind == "SPEECH" &&
+        (it.sceneItemId != null || it.targetType == "PASSAGE") }
     val invalid = required.filter { it.status == "INVALID" }
     val pending = required.count { it.status == "PENDING" || it.status == "BLOCKED" }
     val scroll = rememberScrollState()
@@ -65,20 +67,20 @@ fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List
         LocalPhoto(photo, Modifier.fillMaxWidth().height(155.dp).clip(Rounded), 1024, "原圈选图")
         Heading("双语原文")
         VoiceHelp(audio)
-        Text("点句子可单句练习。完成探索需另外录一次整段。", color = Muted)
+        Text("点英文单词可单独跟读，点「练本句」练整句。完成探索需另外录一次整段。", color = Muted)
         lines.forEachIndexed { index, line ->
             StudyPanel {
-                Column(Modifier.fillMaxWidth().clickable(enabled = free) {
-                    chosen = if (chosen == index) -1 else index
-                }) {
-                    Text(line.en, fontSize = 20.sp, lineHeight = 28.sp)
-                    Text(line.zh.ifEmpty { if (vm.sync.online) "等待单句翻译" else "请参看整段译文" }, color = Muted)
-                }
+                PracticeEnglish(line, free, selectWord, size = 20)
+                Text(line.zh.ifEmpty { if (vm.sync.online) "等待单句翻译" else "请参看整段译文" },
+                    Modifier.fillMaxWidth().clickable(enabled = free) {
+                        chosen = if (chosen == index) -1 else index
+                    }, color = Muted)
                 Row {
                     DemoButton(audio, line.en, "听本句", free)
                     TextButton({ chosen = if (chosen == index) -1 else index }, enabled = free) {
                         Text(if (chosen == index) "收起" else "练本句")
                     }
+                    TextButton({ selectWord(line.start, false) }, enabled = free) { Text("选词练习") }
                 }
             }
             if (chosen == index) SpeechPanel(Target.line(scene.id, index, line.en), all, jobs, vm, audio)
@@ -88,7 +90,7 @@ fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List
             Text(scene.chinese)
         }
         Heading("整段跟读")
-        Text(scene.english, fontSize = 19.sp, lineHeight = 28.sp)
+        PracticeEnglish(Sentence(scene.english, scene.chinese, 0, scene.english.length), free, selectWord)
         SpeechPanel(Target.passage(scene), all, jobs, vm, audio)
         if (cards.isNotEmpty()) {
             TextButton({ history = !history }, enabled = free) { Text(if (history) "收起练习记录" else "查看练习记录") }

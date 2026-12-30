@@ -78,6 +78,7 @@ fun VoiceHelp(audio: PracticeAudio) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SpeechPanel(target: Target, attempts: List<Attempt>, jobs: List<PendingJob>, vm: PracticeViewModel,
                 audio: PracticeAudio, allowDemo: Boolean = true, onDemo: () -> Unit = {}) {
@@ -113,7 +114,7 @@ fun SpeechPanel(target: Target, attempts: List<Attempt>, jobs: List<PendingJob>,
         } else {
             Text(if (short) "跟读一次，停顿后自动结束。" else "开始朗读后，请手动点结束。", color = Muted)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ audio.mic(target) }, enabled = !vm.busy && (recording || free)) {
                 Text(when {
                     recording -> "结束"
@@ -163,6 +164,24 @@ fun StudyScreen(vm: PracticeViewModel, scene: Exploration, photo: File, leave: (
         return
     }
     val audio = rememberPracticeAudio(vm::save)
+    var position by rememberSaveable(id) { mutableStateOf<Int?>(null) }
+    var picked by rememberSaveable(id) { mutableStateOf(false) }
+    val practiceLine = position?.let { offset -> lines.firstOrNull { offset in it.start until it.end } }
+    fun selectWord(offset: Int, direct: Boolean) {
+        if (audio.recording != null || vm.busy) return
+        audio.stop()
+        audio.error = null
+        position = offset
+        picked = direct
+    }
+    if (practiceLine != null) {
+        WordPracticeDialog(id, practiceLine, position.takeIf { picked }, all, jobs, vm, audio,
+            choose = { selectWord(it, true) }, dismiss = {
+                audio.stop()
+                audio.error = null
+                position = null
+            })
+    }
     Column(Modifier.fillMaxSize()) {
         val title = when (scene.step) {
             Step.TRAIN -> "训练卡  ${current!!.item.sortOrder + 1} / ${cards!!.size}"
@@ -180,10 +199,12 @@ fun StudyScreen(vm: PracticeViewModel, scene: Exploration, photo: File, leave: (
             val example = lines.firstOrNull { current.item.start >= it.start && current.item.end <= it.end }
                 ?: Sentence(scene.english, scene.chinese, 0, scene.english.length)
             key(current.item.id) {
-                TrainingScreen(vm, current, cards!!.size, p, example, photo, all, jobs, audio)
+                TrainingScreen(vm, current, cards!!.size, p, example, photo, all, jobs, audio,
+                    practiceLine != null, ::selectWord)
             }
         } else {
-            PassagePracticeScreen(vm, scene, cards.orEmpty(), lines, photo, all, jobs, audio, leave, capture, watch)
+            PassagePracticeScreen(vm, scene, cards.orEmpty(), lines, photo, all, jobs, audio,
+                leave, capture, watch, ::selectWord)
         }
     }
 }
@@ -191,7 +212,7 @@ fun StudyScreen(vm: PracticeViewModel, scene: Exploration, photo: File, leave: (
 @Composable
 private fun TrainingScreen(vm: PracticeViewModel, card: Card, count: Int, p: TrainingProgress,
                            example: Sentence, photo: File, attempts: List<Attempt>, jobs: List<PendingJob>,
-                           audio: PracticeAudio) {
+                           audio: PracticeAudio, wordPracticeOpen: Boolean, selectWord: (Int, Boolean) -> Unit) {
     val target = Target.card(card)
     val item = card.item
     val word = item.surface
@@ -205,7 +226,7 @@ private fun TrainingScreen(vm: PracticeViewModel, card: Card, count: Int, p: Tra
     val training = vm.training
     val markDemo = { vm.played(card) }
     LaunchedEffect(audio.voiceStatus, audio.foreground, p.phase, vm.auto) {
-        if (p.phase == Phase.LISTEN && mayAutoRead(vm.auto, p.demonstrated,
+        if (!wordPracticeOpen && p.phase == Phase.LISTEN && mayAutoRead(vm.auto, p.demonstrated,
                 audio.voiceStatus == PracticeAudio.VoiceStatus.READY, audio.foreground,
                 audio.recording != null || audio.speaking != null || audio.replaying != null)) {
             audio.say(word, markDemo)
@@ -240,9 +261,12 @@ private fun TrainingScreen(vm: PracticeViewModel, card: Card, count: Int, p: Tra
                     Text(card.gloss, fontSize = 18.sp, color = Mint)
                 }
                 StudyPanel {
-                    Text(example.en, fontSize = 19.sp, lineHeight = 27.sp)
+                    PracticeEnglish(example, free, selectWord)
                     Text(example.zh.ifEmpty { "正在等待单句翻译" }, color = Muted)
-                    DemoButton(audio, example.en, "听例句", free)
+                    Row {
+                        DemoButton(audio, example.en, "听例句", free)
+                        TextButton({ selectWord(example.start, false) }, enabled = free) { Text("选词练习") }
+                    }
                     VoiceHelp(audio)
                 }
             } else {

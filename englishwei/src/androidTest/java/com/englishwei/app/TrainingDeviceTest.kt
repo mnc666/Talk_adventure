@@ -7,6 +7,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.englishwei.app.data.*
 import com.englishwei.app.data.Target
 import com.englishwei.app.domain.localDay
+import com.englishwei.app.domain.practiceWords
+import com.englishwei.app.domain.sentences
+import com.englishwei.app.domain.wordTarget
 import com.englishwei.app.media.wav
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -93,6 +96,49 @@ class TrainingDeviceTest {
             assertEquals("LOCAL", db.practice().active("READ/all")!!.status)
             assertTrue(db.practice().queue().isEmpty())
             assertFalse(db.store().history().first().first { it.id == "READ" }.pending)
+        } finally {
+            db.close()
+            ctx.deleteDatabase(name)
+            files.forEach { it.delete() }
+        }
+    }
+
+    @Test fun optionalWordDoesNotChangeCardSentenceOrCompletion() = runBlocking {
+        legacy()
+        val db = open()
+        val files = List(6) { voice() }
+        try {
+            val t = Training(db, "tester")
+            val card = t.open("TRAIN").first()
+            val line = sentences(db.store().get("TRAIN")!!.english, "").single()
+            val coffee = line.practiceWords().last().wordTarget("TRAIN")
+            t.recordLocal(coffee, files[0])
+            assertEquals("LOCAL", t.dao.active(coffee.id)!!.status)
+            assertTrue(t.dao.queue().isEmpty())
+            assertNull(t.dao.active(card.item.id))
+            assertEquals(Phase.LISTEN, t.dao.current("TRAIN")!!.phase)
+            val cardJob = t.dao.job(t.record(Target.card(card), files[1]))!!
+            t.assessed(cardJob, false, 92, "card")
+            val wordJob = t.dao.job(t.record(coffee, files[2]))!!
+            t.assessed(wordJob, false, 78, "practice")
+            assertEquals(78, t.dao.active(coffee.id)!!.score)
+            assertEquals(92, t.dao.active(card.item.id)!!.score)
+
+            val scene = db.store().get("READ")!!
+            val original = Target.line(scene.id, 0, scene.english)
+            val sentenceJob = t.dao.job(t.record(original, files[3]))!!
+            t.assessed(sentenceJob, false, 84, "sentence")
+            t.recordLocal(Target.passage(scene), files[4])
+            val extra = line.practiceWords()[1].wordTarget(scene.id)
+            assertTrue(t.dao.cards(scene.id).isEmpty())
+            val pending = t.dao.job(t.record(extra, files[5]))!!
+            assertFalse(db.store().history().first().first { it.id == scene.id }.pending)
+            t.assessed(pending, true, null, "invalid practice")
+            assertFalse(db.store().history().first().first { it.id == scene.id }.invalid)
+            assertEquals(84, t.dao.active(original.id)!!.score)
+            assertEquals(files[3].nameWithoutExtension, t.dao.active(original.id)!!.audioId)
+            assertEquals(Step.COMPLETE, db.store().get(scene.id)!!.step)
+            assertEquals("LOCAL", t.dao.active(Target.passage(scene).id)!!.status)
         } finally {
             db.close()
             ctx.deleteDatabase(name)

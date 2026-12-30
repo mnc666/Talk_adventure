@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities
 import com.englishwei.app.domain.PracticeRetry
 import com.englishwei.app.domain.PronunciationFeedback
 import com.englishwei.app.domain.CaptionTimeline
+import com.englishwei.app.domain.practiceWordText
 import com.englishwei.app.domain.sentences
 import com.englishwei.app.media.extractSound
 import dagger.hilt.android.EntryPointAccessors
@@ -165,9 +166,11 @@ class PracticeSync @Inject constructor(
                 path = "v1/pronunciation/assess"
                 val a = requireNotNull(dao.attempt(job.targetId))
                 val scene = requireNotNull(db.store().get(a.explorationId))
-                val text = when (a.targetType) {
-                    "PASSAGE" -> scene.english
-                    "SENTENCE" -> sentences(scene.english, scene.chinese)[a.sentenceIndex].en
+                val text = when {
+                    a.targetType == "PASSAGE" -> scene.english
+                    a.targetType == "SENTENCE" -> sentences(scene.english, scene.chinese)[a.sentenceIndex].en
+                    a.targetType == "WORD" && a.sceneItemId == null ->
+                        practiceWordText(scene.id, scene.english, a.targetId)
                     else -> dao.cards(scene.id).first { it.item.id == a.sceneItemId }.item.surface
                 }
                 val file = File(profile.directory, "audio/" + requireNotNull(a.audioId) + ".wav")
