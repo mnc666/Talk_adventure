@@ -24,6 +24,57 @@ def wave64(pcm=b"\x01\x01" * 1600):
 
 
 class SpeechTests(unittest.TestCase):
+    def test_english_phrase_and_sentence_use_chapter_summary(self):
+        sample = b"""<xml_result><read_sentence is_rejected="false"><rec_paper>
+        <read_chapter total_score="87.5" except_info="0"><sentence total_score="81">
+        <word content="blue" total_score="91"/><word content="sky" dp_message="16"/>
+        </sentence></read_chapter></rec_paper></read_sentence></xml_result>"""
+        for kind in ("PHRASE", "SENTENCE"):
+            with self.subTest(kind=kind):
+                result = xfyun.parse_assessment(sample, xfyun.CATEGORY[kind])
+                self.assertEqual((result["status"], result["score"]), ("READY", 88))
+                self.assertEqual(result["words"][0]["score"], "91")
+                self.assertEqual(result["words"][1]["issues"], ["漏读"])
+
+    def test_english_rejection_wins_over_nested_score(self):
+        for raw in (b'<read_sentence><rec_paper><read_chapter except_info="28676"/>'
+                    b'</rec_paper></read_sentence>',
+                    b'<read_sentence is_rejected="true"><read_chapter total_score="80"/></read_sentence>'):
+            result = xfyun.parse_assessment(raw, "read_sentence")
+            self.assertEqual(result["status"], "INVALID")
+            self.assertNotIn("score", result)
+            if b"28676" in raw:
+                self.assertEqual(result["detail"], "朗读与目标不符")
+
+    def test_only_one_valid_overall_score_is_accepted(self):
+        for category, raw in (("read_word", b'<read_chapter total_score="98"/>'),
+                              ("read_sentence", b'<read_word total_score="98"/>'),
+                              ("read_sentence", b'<read_chapter except_info="0"><sentence total_score="80"/></read_chapter>'),
+                              ("read_sentence", b'<read_sentence total_score="91"><read_chapter total_score="98"/></read_sentence>'),
+                              ("read_sentence", b'<read_chapter total_score="invalid"/>')):
+            with self.subTest(raw=raw), self.assertRaises(Failure) as failure:
+                xfyun.parse_assessment(raw, category)
+            self.assertEqual(failure.exception.status, 502)
+        for kind in ("SENTENCE", "PASSAGE"):
+            tag = xfyun.CATEGORY[kind]
+            sample = f'<{tag} total_score="83"/>'.encode()
+            self.assertEqual(xfyun.parse_assessment(sample, tag)["score"], 83)
+
+    def test_phrase_stream_returns_chapter_score_in_one_request(self):
+        from websockets.sync import client
+        with patch("xfyun.credentials", return_value=("test", "key", "secret")), \
+                patch.object(client, "connect") as connect, patch("xfyun.time.sleep"):
+            sock = connect.return_value.__enter__.return_value
+            xml = b'<xml_result><read_chapter><rec_paper><read_chapter total_score="81.2"/>' \
+                  b'</rec_paper></read_chapter></xml_result>'
+            sock.recv.return_value = json.dumps(dict(code=0, data=dict(status=2, data=xfyun.b64(xml))))
+            body = json.dumps(dict(targetType="PHRASE", audio=wave64(), english="blue sky"))
+            result = xfyun.dispatch(body, xfyun.ASSESS)
+            connect.assert_called_once()
+            first = json.loads(sock.send.call_args_list[0].args[0])["business"]
+            self.assertEqual(first["category"], "read_sentence")
+            self.assertEqual((result["status"], result["score"]), ("READY", 81))
+
     def test_evidence_only_no_fabricated_phone_substitutions(self):
         sample = b"""<xml_result><read_word><rec_paper><read_word total_score="67.4">
         <sentence><word content="coffee" total_score="67.4"><syll serr_msg="1">

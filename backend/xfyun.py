@@ -83,17 +83,23 @@ def parse_assessment(raw, category):
     if len(raw) > 2_000_000 or b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
         raise Failure(502, "invalid_xml")
     tree = ET.fromstring(raw.decode("utf-8-sig"))
-    nodes = [node for node in tree.iter(category) if node.get("total_score") is not None
-             or node.get("is_rejected") is not None or node.get("except_info") is not None]
-    if not nodes:
-        raise Failure(502, "no_assessment")
-    root = nodes[-1]
+    # English ISE may return a read_chapter summary for read_sentence requests.
+    # A sentence/word below the summary only describes part of the recording.
+    tags = ("read_sentence", "read_chapter") if category == "read_sentence" else (category,)
+    nodes = [node for node in tree.iter() if node.tag in tags]
     issues = {"28673": "没有听到清晰人声", "28676": "朗读与目标不符", "28680": "环境噪声过大",
               "28690": "音频失真", "28689": "没有收到音频"}
-    reason = issues.get(root.get("except_info"))
-    if reason or root.get("is_rejected", "").lower() in ("true", "1"):
+    reason = next((issues[n.get("except_info")] for n in nodes if n.get("except_info") in issues), None)
+    if reason or any(n.get("is_rejected", "").lower() in ("true", "1") for n in nodes):
         return dict(status="INVALID", detail=reason or "本次录音未通过有效性检测", words=[])
-    mark = float(root.attrib["total_score"])
+    summaries = [n for n in nodes if n.get("total_score") is not None]
+    if len(summaries) != 1:
+        raise Failure(502, "no_assessment")
+    root = summaries[0]
+    try:
+        mark = float(root.attrib["total_score"])
+    except ValueError:
+        raise Failure(502, "invalid_score") from None
     if not 0 <= mark <= 100:
         raise Failure(502, "invalid_score")
     errors = {"16": "漏读", "32": "增读", "64": "重复", "128": "替换"}
