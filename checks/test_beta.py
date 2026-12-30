@@ -192,6 +192,22 @@ class BetaTests(unittest.TestCase):
         prompt(self.admin,"/admin/devices",selection=s["testerId"]+"/"+str(s["version"]),operation="disable",confirm="true")
         self.assertEqual(invoke("/v1/me",s,method="GET").status_code,401)
 
+    def test_assessment_setup_refusal_is_distinct_and_releases_quota(self):
+        s = self.activate()
+        for text, reason in (("fixture missing setup", "ASSESS_NOT_CONFIGURED"),
+                             ("fixture temporary", "SERVICE_UNAVAILABLE")):
+            request = dict(requestId=uid(), revision=1, targetType="PHRASE", english=text, audio=audio())
+            path = "/v1/pronunciation/assess"
+            lookup = "/v1/jobs/by-request/ASSESS/" + request["requestId"]
+            for response in (invoke(path, s, json=request), invoke(lookup, s, method="GET"),
+                             invoke(path, s, json=request)):
+                self.assertEqual(503, response.status_code)
+                self.assertEqual(reason, response.json()["error"])
+                self.assertNotIn("private", response.text)
+                self.assertNotIn("hidden", response.text)
+            speech = quota(s)["SPEECH"]
+            self.assertEqual((0, 0), (speech["reserved"], speech["used"]))
+
     def test_uncertain_result_and_credentials(self):
         s = self.activate()
         path = "/v1/pronunciation/assess"

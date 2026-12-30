@@ -8,6 +8,7 @@ import base64
 import asyncio
 from pathlib import Path
 from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import JSONResponse
 
 app = FastAPI()
 example = json.loads((Path(__file__).resolve().parents[1] / "englishwei/src/test/resources/scene.json").read_text("utf-8"))
@@ -22,6 +23,10 @@ async def fixture(kind: str, req: Request):
     if kind == "VISION":
         return {**example, "level": data["level"]}
     if kind == "ASSESS":
+        if data["english"] == "fixture missing setup":
+            return JSONResponse({"error": "ASSESS_NOT_CONFIGURED", "private": "hidden"}, 503)
+        if data["english"] == "fixture temporary":
+            return JSONResponse({"error": "private_error"}, 503)
         if data["english"] == "fixture timeout":
             raise HTTPException(504)
         if data["english"] == "fixture auth":

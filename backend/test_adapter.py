@@ -38,3 +38,20 @@ class AdapterTests(unittest.TestCase):
             r = self.client.post("/internal/LINE", json={"english":"my voice"}, headers=self.headers)
             self.assertEqual(502, r.status_code)
             self.assertNotIn("private", r.text)
+
+    @patch.dict(os.environ, {"AdapterSecret": "x" * 32}, clear=True)
+    def test_only_missing_assessment_setup_is_reported(self):
+        for kind, status, reason, public in (
+            ("ASSESS", 503, "missing_ise", "ASSESS_NOT_CONFIGURED"),
+            ("ASSESS", 503, "missing_dependency", "ASSESS_NOT_CONFIGURED"),
+            ("ASSESS", 503, "private_error", "adapter_rejected"),
+            ("ASSESS", 403, "ise_auth", "adapter_rejected"),
+            ("ASSESS", 504, "timeout", "adapter_rejected"),
+            ("ASR", 503, "missing_dependency", "adapter_rejected"),
+        ):
+            with self.subTest(kind=kind, reason=reason), patch(
+                "adapter.xfyun.dispatch", side_effect=adapter.vision.Failure(status, reason)
+            ):
+                result = self.client.post("/internal/" + kind, json={}, headers=self.headers)
+                self.assertEqual(status, result.status_code)
+                self.assertEqual({"error": public}, result.json())

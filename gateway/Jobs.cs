@@ -7,9 +7,24 @@ namespace EnglishWei;
 public record ProviderReply(int Status, JsonObject Data);
 public sealed class Adapter(HttpClient client)
 {
+    public const string AssessmentNotConfigured = "ASSESS_NOT_CONFIGURED";
+
     public async Task<ProviderReply> Send(string kind, JsonObject payload)
     {
         using var r = await client.PostAsJsonAsync("internal/" + kind, payload);
+        if (kind == "ASSESS" && (int)r.StatusCode == 503)
+        {
+            // Only this explicit pre-dispatch refusal may be exposed to the mobile client.
+            // A malformed error body must not turn a definite 503 into an unknown order.
+            try
+            {
+                var data = JsonNode.Parse(await r.Content.ReadAsByteArrayAsync());
+                if (data is JsonObject obj && obj["error"] is JsonValue value &&
+                    value.TryGetValue<string>(out var code) && code == AssessmentNotConfigured)
+                    return new(503, new() { ["error"] = AssessmentNotConfigured });
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
         if ((int)r.StatusCode == 503 || (int)r.StatusCode == 429)
             return new(503, new() { ["error"] = "SERVICE_UNAVAILABLE" });
         var result = await r.Content.ReadFromJsonAsync<JsonObject>() ?? throw new IOException();
@@ -184,6 +199,7 @@ public sealed class Jobs(BetaDb db, Accounts accounts, Adapter adapter, IDataPro
                 j.Issue = reply.Status switch {
                     400 or 415 => j.Kind == "VISION" ? "BAD_IMAGE" : "BAD_INPUT",
                     422 => j.Kind == "VISION" ? "UNCLEAR" : "INVALID_AUDIO",
+                    503 when (string?)reply.Data["error"] == Adapter.AssessmentNotConfigured => Adapter.AssessmentNotConfigured,
                     _ => "SERVICE_UNAVAILABLE" };
                 var retry = reply.Status is 401 or 403 or 429 or 503;
                 j.State = retry ? (poll ? "POLL" : "RETRY") : "FAILED";

@@ -69,6 +69,8 @@ async def run(kind: str, request: Request):
                     return await asyncio.to_thread(execute, kind, body)
             return await asyncio.to_thread(execute, kind, body)
         except vision.Failure as error:
+            if kind == "ASSESS" and error.status == 503 and error.code in ("missing_ise", "missing_dependency"):
+                return JSONResponse({"error": "ASSESS_NOT_CONFIGURED"}, 503)
             return JSONResponse({"error": "adapter_rejected"}, error.status)
         except Exception:
             return JSONResponse({"error": "provider_unavailable"}, 502)
