@@ -13,6 +13,7 @@ import androidx.camera.video.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -36,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.englishwei.app.data.Step
 import com.englishwei.app.domain.LensBinding
 import com.englishwei.app.domain.VideoLens
+import com.englishwei.app.domain.VideoPrompt
 import com.englishwei.app.media.videoFile
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -91,7 +94,11 @@ private fun Teleprompter(vm: PracticeViewModel, scene: String, english: String, 
     var tip by remember { mutableStateOf<String?>(null) }
     var size by rememberSaveable { mutableFloatStateOf(26f) }
     var speed by rememberSaveable { mutableFloatStateOf(12f) }
-    var showZh by rememberSaveable { mutableStateOf(false) }
+    var showEn by rememberSaveable(scene) { mutableStateOf(true) }
+    var showZh by rememberSaveable(scene) { mutableStateOf(false) }
+    val prompt = remember(english, chinese, showEn, showZh) {
+        VideoPrompt(english, chinese, showEn, showZh)
+    }
     val scroll = rememberScrollState()
     val density = LocalDensity.current.density
     val running = active != null
@@ -169,8 +176,9 @@ private fun Teleprompter(vm: PracticeViewModel, scene: String, english: String, 
         }
     }
     LaunchedEffect(running) { if (running) scroll.scrollTo(0) }
-    LaunchedEffect(running, speed, switching) {
-        if (running && !switching && speed > 0) while (true) {
+    val scrolling = prompt.autoScroll(running && !finishing, switching, speed)
+    LaunchedEffect(scrolling, speed, density) {
+        if (scrolling) while (true) {
             delay(40)
             if (!scroll.isScrollInProgress) scroll.dispatchRawDelta(speed * density * .04f)
         }
@@ -196,33 +204,49 @@ private fun Teleprompter(vm: PracticeViewModel, scene: String, english: String, 
             if (source != null && lens != null) {
                 RecordingPreview(source, camera, lens.lens, ::previewReady, ::previewFailed)
             }
-            Column(Modifier.fillMaxWidth().fillMaxHeight(.55f).padding(14.dp).clip(Rounded)
-                .background(Color.Black.copy(alpha = .52f)).verticalScroll(scroll).padding(16.dp)) {
-                Text(english, fontSize = size.sp, lineHeight = (size * 1.3f).sp, color = Color.White)
-                if (showZh) Text(chinese, fontSize = (size * .7f).sp, color = Lime)
+            if (prompt.visible) {
+                Column(Modifier.fillMaxWidth().fillMaxHeight(.55f).padding(14.dp).clip(Rounded)
+                    .background(Color.Black.copy(alpha = .52f)).verticalScroll(scroll).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    prompt.english?.let {
+                        Text(it, fontSize = size.sp, lineHeight = (size * 1.3f).sp, color = Color.White)
+                    }
+                    prompt.chinese?.let {
+                        val zhSize = if (prompt.english != null) size * .7f else size
+                        Text(it, fontSize = zhSize.sp, lineHeight = (zhSize * 1.4f).sp, color = Lime)
+                    }
+                }
             }
             Text(when {
                 switching && running -> "切换镜头中 · 录制已暂停"
                 switching -> "正在打开镜头…"
                 running -> "●  " + DateUtils.formatElapsedTime(seconds)
+                !prompt.visible -> "提词已隐藏"
                 else -> "提词只在预览中显示"
             },
                 Modifier.align(Alignment.BottomCenter).padding(10.dp).background(Charcoal, Rounded).padding(8.dp),
                 color = if (running) Color(0xffffb1ac) else Color.White)
         }
-        Column(Modifier.fillMaxWidth().heightIn(max = 218.dp).verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 156.dp).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                PromptSwitch("英文提词", showEn, Modifier.weight(1f)) { showEn = it }
+                PromptSwitch("中文提词", showZh, Modifier.weight(1f)) { showZh = it }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("字号", color = Mint)
-                Slider(size, { size = it }, Modifier.weight(1f).padding(horizontal = 12.dp), valueRange = 18f..42f)
-                Text("中文", color = Mint)
-                Switch(showZh, { showZh = it })
+                Slider(size, { size = it }, Modifier.weight(1f).padding(horizontal = 12.dp),
+                    enabled = prompt.visible, valueRange = 18f..42f)
+                Text("${size.toInt()}", color = Mint)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("滚动", color = Mint)
-                Slider(speed, { speed = it }, Modifier.weight(1f).padding(horizontal = 12.dp), valueRange = 0f..45f)
+                Slider(speed, { speed = it }, Modifier.weight(1f).padding(horizontal = 12.dp),
+                    enabled = prompt.visible, valueRange = 0f..45f)
                 Text(if (speed < 1f) "手动" else "${speed.toInt()} / 秒", color = Mint)
             }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
             (tip ?: vm.problem)?.let { Text(it, color = Lime) }
             if (!running) {
                 Button({
@@ -276,5 +300,16 @@ private fun Teleprompter(vm: PracticeViewModel, scene: String, english: String, 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PromptSwitch(label: String, checked: Boolean, modifier: Modifier, change: (Boolean) -> Unit) {
+    Row(modifier.heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, Modifier.weight(1f), color = Mint, fontSize = 15.sp)
+        Switch(checked, onCheckedChange = null, colors = SwitchDefaults.colors(
+            checkedThumbColor = Pine, checkedTrackColor = Lime,
+            uncheckedThumbColor = Mint, uncheckedBorderColor = Mint, uncheckedTrackColor = Charcoal))
     }
 }
