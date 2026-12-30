@@ -57,7 +57,7 @@ class PracticeViewModel @Inject constructor(@ApplicationContext private val cont
         }
     }
 
-    fun save(target: Target, data: ByteArray) = edit {
+    fun save(target: Target, data: ByteArray, onStored: () -> Unit = {}) = edit {
         val submit = sync.online
         withContext(Dispatchers.IO + NonCancellable) {
             val file = context.audioFile(UUID.randomUUID().toString())
@@ -69,6 +69,8 @@ class PracticeViewModel @Inject constructor(@ApplicationContext private val cont
                 file.delete()
                 throw e
             }
+            // The recording is now durable. A later queue or cleanup error must not lose the chosen word.
+            withContext(Dispatchers.Main.immediate) { onStored() }
             sync.schedule()
             sync.cleanup()
         }

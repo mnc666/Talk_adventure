@@ -81,7 +81,8 @@ fun VoiceHelp(audio: PracticeAudio) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SpeechPanel(target: Target, attempts: List<Attempt>, jobs: List<PendingJob>, vm: PracticeViewModel,
-                audio: PracticeAudio, allowDemo: Boolean = true, onDemo: () -> Unit = {}) {
+                audio: PracticeAudio, allowDemo: Boolean = true, onDemo: () -> Unit = {},
+                pickWord: (() -> Unit)? = null) {
     val attempt = attempts.firstOrNull { it.active && it.targetId == target.id && it.kind == "SPEECH" }
     val recording = audio.recording == target
     val free = audio.recording == null
@@ -125,6 +126,9 @@ fun SpeechPanel(target: Target, attempts: List<Attempt>, jobs: List<PendingJob>,
             }
             if (allowDemo) DemoButton(audio, target.text, "听示范", free, onDemo)
             attempt?.audioId?.let { ReplayButton(audio, it, "听录音", free) }
+            if (pickWord != null && !recording) {
+                OutlinedButton(pickWord, enabled = free && !vm.busy) { Text("选词练习") }
+            }
         }
         if (attempt?.audioId == null) {
             attempts.firstOrNull { it.targetId == target.id && it.status == "READY" && it.audioId != null }
@@ -163,12 +167,32 @@ fun StudyScreen(vm: PracticeViewModel, scene: Exploration, photo: File, leave: (
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    val audio = rememberPracticeAudio(vm::save)
     var position by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     var picked by rememberSaveable(id) { mutableStateOf(false) }
-    val practiceLine = position?.let { offset -> lines.firstOrNull { offset in it.start until it.end } }
+    var marked by remember(id) { mutableStateOf<MarkedWord?>(null) }
+    val audio = rememberPracticeAudio { target, bytes ->
+        val selection = marked?.takeIf { it.recording == target && target.scene == id }
+        marked = null
+        vm.save(target, bytes) {
+            if (selection != null) {
+                position = selection.word.start
+                picked = true
+            }
+        }
+    }
+    // Interrupted or silent recordings never reach the save callback.
+    LaunchedEffect(audio.recording) { if (audio.recording == null) marked = null }
+    val practiceLine = position?.let { offset ->
+        if (offset == ALL_PASSAGE_WORDS) Sentence(scene.english, scene.chinese, 0, scene.english.length)
+        else lines.firstOrNull { offset in it.start until it.end }
+    }
     fun selectWord(offset: Int, direct: Boolean) {
-        if (audio.recording != null || vm.busy) return
+        val recording = audio.recording
+        if (recording != null) {
+            if (direct && recording.scene == id) marked = recording.toggleWord(lines, offset, marked)
+            return
+        }
+        if (vm.busy) return
         audio.stop()
         audio.error = null
         position = offset
@@ -204,7 +228,7 @@ fun StudyScreen(vm: PracticeViewModel, scene: Exploration, photo: File, leave: (
             }
         } else {
             PassagePracticeScreen(vm, scene, cards.orEmpty(), lines, photo, all, jobs, audio,
-                leave, capture, watch, ::selectWord)
+                leave, capture, watch, ::selectWord, marked?.word)
         }
     }
 }

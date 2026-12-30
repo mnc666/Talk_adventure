@@ -8,7 +8,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -17,16 +18,28 @@ import androidx.compose.ui.window.DialogProperties
 import com.englishwei.app.data.Attempt
 import com.englishwei.app.data.PendingJob
 import com.englishwei.app.domain.Sentence
+import com.englishwei.app.domain.Token
 import com.englishwei.app.domain.practiceWords
 import com.englishwei.app.domain.wordTarget
+
+// Real word offsets are non-negative. An unselected passage picker includes every sentence.
+internal const val ALL_PASSAGE_WORDS = -1
 
 /** A tap selects a word. The separate picker gives each word a larger touch target. */
 @Composable
 internal fun PracticeEnglish(line: Sentence, enabled: Boolean, select: (Int, Boolean) -> Unit,
-                             size: Int = 19) {
+                             size: Int = 19, marked: Token? = null) {
     val words = remember(line.en, line.start) { line.practiceWords() }
+    val text = remember(line.en, line.start, marked) {
+        buildAnnotatedString {
+            append(line.en)
+            if (marked != null && marked in words) {
+                addStyle(SpanStyle(color = Pine, background = Lime), marked.start - line.start, marked.end - line.start)
+            }
+        }
+    }
     ClickableText(
-        text = AnnotatedString(line.en),
+        text = text,
         style = LocalTextStyle.current.copy(color = Charcoal, fontSize = size.sp, lineHeight = (size + 8).sp)
     ) { cursor ->
         if (enabled) {
@@ -53,7 +66,8 @@ internal fun WordPracticeDialog(scene: String, line: Sentence, selected: Int?,
             Column {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("单词跟读", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(if (word == null) "选词练习" else "单词跟读", Modifier.weight(1f),
+                        fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     TextButton(dismiss, enabled = free) { Text("返回原句") }
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(bottom = 12.dp),
@@ -61,6 +75,9 @@ internal fun WordPracticeDialog(scene: String, line: Sentence, selected: Int?,
                     if (word != null) {
                         Text(word.text, Modifier.padding(horizontal = 16.dp), color = Pine,
                             fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.padding(horizontal = 16.dp)) {
+                            PracticeEnglish(line, free, { offset, _ -> choose(offset) }, size = 16, marked = word)
+                        }
                         SpeechPanel(word.wordTarget(scene), all, jobs, vm, audio)
                         vm.problem?.let { Text(it, Modifier.padding(horizontal = 16.dp),
                             color = MaterialTheme.colorScheme.error) }

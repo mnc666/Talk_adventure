@@ -16,13 +16,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.englishwei.app.data.*
 import com.englishwei.app.data.Target
 import com.englishwei.app.domain.Sentence
+import com.englishwei.app.domain.Token
 import java.io.File
+
+@Composable
+private fun SpokenText(line: Sentence, free: Boolean, recording: Boolean, marked: Token?,
+                       selectWord: (Int, Boolean) -> Unit, size: Int = 19) {
+    PracticeEnglish(line, free || recording, selectWord, size, marked.takeIf { recording })
+    if (recording) {
+        Text(if (marked == null) "录音中可点选一个词，保存后单独练。"
+            else "已选 ${marked.text} · 保存后单独练，再点一次取消。", color = Pine,
+            style = MaterialTheme.typography.bodyMedium)
+    }
+}
 
 @Composable
 fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List<Card>, lines: List<Sentence>,
                           photo: File, all: List<Attempt>, jobs: List<PendingJob>, audio: PracticeAudio,
                           leave: () -> Unit, capture: () -> Unit, watch: (String) -> Unit,
-                          selectWord: (Int, Boolean) -> Unit) {
+                          selectWord: (Int, Boolean) -> Unit, marked: Token? = null) {
     val videos by remember(scene.id) { vm.dao.videos(scene.id) }.collectAsStateWithLifecycle(emptyList())
     var chosen by rememberSaveable(scene.id) { mutableIntStateOf(-1) }
     var history by rememberSaveable(scene.id) { mutableStateOf(false) }
@@ -69,8 +81,9 @@ fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List
         VoiceHelp(audio)
         Text("点英文单词可单独跟读，点「练本句」练整句。完成探索需另外录一次整段。", color = Muted)
         lines.forEachIndexed { index, line ->
+            val target = Target.line(scene.id, index, line.en)
             StudyPanel {
-                PracticeEnglish(line, free, selectWord, size = 20)
+                SpokenText(line, free, audio.recording == target, marked, selectWord, size = 20)
                 Text(line.zh.ifEmpty { if (vm.sync.online) "等待单句翻译" else "请参看整段译文" },
                     Modifier.fillMaxWidth().clickable(enabled = free) {
                         chosen = if (chosen == index) -1 else index
@@ -80,18 +93,23 @@ fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List
                     TextButton({ chosen = if (chosen == index) -1 else index }, enabled = free) {
                         Text(if (chosen == index) "收起" else "练本句")
                     }
-                    TextButton({ selectWord(line.start, false) }, enabled = free) { Text("选词练习") }
+                    if (chosen != index) {
+                        TextButton({ selectWord(line.start, false) }, enabled = free) { Text("选词练习") }
+                    }
                 }
             }
-            if (chosen == index) SpeechPanel(Target.line(scene.id, index, line.en), all, jobs, vm, audio)
+            if (chosen == index) SpeechPanel(target, all, jobs, vm, audio,
+                pickWord = { selectWord(line.start, false) })
         }
         if (lines.any { it.zh.isBlank() }) {
             Text("整段译文", color = Muted)
             Text(scene.chinese)
         }
         Heading("整段跟读")
-        PracticeEnglish(Sentence(scene.english, scene.chinese, 0, scene.english.length), free, selectWord)
-        SpeechPanel(Target.passage(scene), all, jobs, vm, audio)
+        val passage = Target.passage(scene)
+        SpokenText(Sentence(scene.english, scene.chinese, 0, scene.english.length),
+            free, audio.recording == passage, marked, selectWord)
+        SpeechPanel(passage, all, jobs, vm, audio, pickWord = { selectWord(ALL_PASSAGE_WORDS, false) })
         if (cards.isNotEmpty()) {
             TextButton({ history = !history }, enabled = free) { Text(if (history) "收起练习记录" else "查看练习记录") }
             if (history) for (card in cards) {

@@ -7,6 +7,23 @@ internal fun Sentence.practiceWords(): List<Token> = tokens(en).map {
     it.copy(start = start + it.start, end = start + it.end)
 }
 
+/** A mark belongs to the current recording only. It never changes the text being assessed. */
+internal data class MarkedWord(val recording: Target, val word: Token)
+
+internal fun Target.toggleWord(
+    lines: List<Sentence>, offset: Int, previous: MarkedWord?
+): MarkedWord? {
+    val line = when (type) {
+        "SENTENCE" -> lines.getOrNull(index)?.takeIf { it.en == text }
+        "PASSAGE" -> lines.firstOrNull { offset in it.start until it.end }
+        else -> null
+    } ?: return previous
+    val word = line.practiceWords().firstOrNull { it.start == offset } ?: return previous
+    if (type == "PASSAGE" && !text.startsWith(word.text, word.start)) return previous
+    val mark = MarkedWord(this, word)
+    return mark.takeUnless { it == previous }
+}
+
 private fun Token.practiceId(scene: String) = "$scene/word/$start-$end"
 
 // An optional exercise has no SceneItem. Repeating it cannot replace a required card.
