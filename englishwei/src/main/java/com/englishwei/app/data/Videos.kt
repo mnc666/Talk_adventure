@@ -57,7 +57,7 @@ class Videos(val db: EnglishDatabase, private val binding: String = "") {
         dao.finish(job.id)
     }
 
-    suspend fun edit(cue: CaptionCue) = db.withTransaction {
+    suspend fun edit(cue: CaptionCue, translateOnline: Boolean = true) = db.withTransaction {
         val video = requireNotNull(dao.video(cue.videoId))
         val lines = dao.cues(cue.videoId)
         val old = lines[cue.ordinal]
@@ -73,7 +73,7 @@ class Videos(val db: EnglishDatabase, private val binding: String = "") {
         dao.update(next)
         if (updateText) {
             dao.cancel(cue.videoId + "/" + cue.ordinal)
-            if (video.consentAt != null && next.chinese.isBlank()) translate(next)
+            if (translateOnline && video.consentAt != null && next.chinese.isBlank()) translate(next)
         }
     }
 

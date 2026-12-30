@@ -67,6 +67,39 @@ class TrainingDeviceTest {
         } finally { db.close(); ctx.deleteDatabase(name) }
     }
 
+    @Test fun localRecordingCanCompleteTrainingAndCannotBeUploadedLater() = runBlocking {
+        legacy()
+        var db = open()
+        val files = List(3) { voice() }
+        try {
+            val t = Training(db, "tester")
+            val card = t.open("TRAIN").first()
+            val prior = requireNotNull(t.dao.job(t.record(Target.card(card), files[0])))
+            t.recordLocal(Target.card(card), files[1])
+            t.assessed(prior, false, 96, "late response")
+            val local = requireNotNull(t.dao.active(card.item.id))
+            assertEquals("LOCAL", local.status)
+            assertNull(local.score)
+            assertEquals(files[1].nameWithoutExtension, local.audioId)
+            t.write(card)
+            t.confirm(card, 0, "coffee")
+            t.score(card)
+            t.next(card)
+            assertEquals("p", t.dao.current("TRAIN")!!.currentItemId)
+            t.recordLocal(Target.passage(db.store().get("READ")!!), files[2])
+            assertEquals(Step.COMPLETE, db.store().get("READ")!!.step)
+            db.close()
+            db = open()
+            assertEquals("LOCAL", db.practice().active("READ/all")!!.status)
+            assertTrue(db.practice().queue().isEmpty())
+            assertFalse(db.store().history().first().first { it.id == "READ" }.pending)
+        } finally {
+            db.close()
+            ctx.deleteDatabase(name)
+            files.forEach { it.delete() }
+        }
+    }
+
     @Test fun migrationResumeAndHistoricalScores() = runBlocking {
         legacy()
         var db = open()

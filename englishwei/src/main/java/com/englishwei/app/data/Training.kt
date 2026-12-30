@@ -88,7 +88,7 @@ class Training(val db: EnglishDatabase, private val binding: String = "") {
         val scene = current.explorationId
         if (current.currentItemId != card.item.id || db.store().get(scene)?.step != Step.TRAIN) return@withTransaction
         check(current.phase == Phase.WRITTEN && dao.active(card.item.id, "INK") != null)
-        check(dao.active(card.item.id)?.status in setOf("PENDING", "BLOCKED", "READY"))
+        check(dao.active(card.item.id)?.status in setOf("PENDING", "BLOCKED", "READY", "LOCAL"))
         dao.update(ReviewScheduler.learn(dao.memory(card.item.senseId), localDay()))
         val next = dao.cards(scene).getOrNull(card.item.sortOrder + 1)
         if (next == null) dao.step(scene, Step.READ)
@@ -98,8 +98,15 @@ class Training(val db: EnglishDatabase, private val binding: String = "") {
         }
     }
 
-    // Keep the last scored recording while a replacement is being evaluated.
-    suspend fun record(target: Target, file: File): String = db.withTransaction {
+    suspend fun recordLocal(target: Target, file: File) {
+        saveRecording(target, file, submit = false)
+    }
+
+    suspend fun record(target: Target, file: File): String =
+        requireNotNull(saveRecording(target, file, submit = true))
+
+    // Local-only recordings never get a job, even if this installation later goes online.
+    private suspend fun saveRecording(target: Target, file: File, submit: Boolean): String? = db.withTransaction {
         require(file.length() > 44)
         val id = file.nameWithoutExtension
         val scene = requireNotNull(db.store().get(target.scene))
@@ -110,15 +117,15 @@ class Training(val db: EnglishDatabase, private val binding: String = "") {
         }
         dao.add(MediaAsset(id, "audio/$id.wav", file.length(), "audio/wav"))
         dao.add(Attempt(id, scene.id, target.item, target.id, target.type, target.index, "SPEECH",
-            "PENDING", audioId = id))
-        val job = PendingJob(bindingId = binding, type = "ASSESS", owner = scene.id, targetId = id)
-        dao.add(job)
+            if (submit) "PENDING" else "LOCAL", audioId = id))
+        val job = if (submit) PendingJob(bindingId = binding, type = "ASSESS", owner = scene.id, targetId = id) else null
+        if (job != null) dao.add(job)
         val current = dao.current(scene.id)
         if (scene.step == Step.TRAIN && current != null && current.currentItemId == target.item &&
             current.phase == Phase.LISTEN) dao.put(current.copy(phase = Phase.SPOKEN, demonstrated = true))
         dao.step(scene.id, if (target.type == "PASSAGE") Step.COMPLETE else scene.step)
         pruneAudio(target.id)
-        job.id
+        job?.id
     }
 
     private suspend fun pruneAudio(target: String) {

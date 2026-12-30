@@ -68,6 +68,20 @@ class CaptionPrivacyDeviceTest {
         assertTrue(dao.owned(id).isEmpty())
     }
 
+    @Test fun editsMadeWhilePausedStayOnDevice() = isolated { videos, dao, id ->
+        videos.consent(id, true)
+        val line = CaptionCue(id, 0, 20, 1300, "Original")
+        videos.applyCues(dao.owned(id).single(), listOf(line))
+        val old = dao.owned(id).single()
+        videos.edit(line.copy(english = "Local edit"), translateOnline = false)
+        videos.translated(old, "迟到的翻译")
+        assertTrue(dao.owned(id).isEmpty())
+        assertEquals("Local edit", dao.cues(id).single().english)
+        assertEquals("", dao.cues(id).single().chinese)
+        videos.consent(id, false)
+        assertEquals("REVOKE", dao.owned(id).single().type)
+    }
+
     @Test fun oldGrantCannotUpdateTheSameLineAfterReauthorization() = isolated { videos, dao, id ->
         videos.consent(id, true)
         val row = CaptionCue(id, 0, 100, 1500, "Hello.")
