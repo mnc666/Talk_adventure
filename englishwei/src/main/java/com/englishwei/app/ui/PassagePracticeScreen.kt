@@ -64,6 +64,7 @@ fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List
         }
         LocalPhoto(photo, Modifier.fillMaxWidth().height(155.dp).clip(Rounded), 1024, "原圈选图")
         Heading("双语原文")
+        VoiceHelp(audio)
         Text("点句子可单句练习。完成探索需另外录一次整段。", color = Muted)
         lines.forEachIndexed { index, line ->
             StudyPanel {
@@ -74,7 +75,7 @@ fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List
                     Text(line.zh.ifEmpty { if (vm.sync.online) "等待单句翻译" else "请参看整段译文" }, color = Muted)
                 }
                 Row {
-                    TextButton({ audio.say(line.en) }, enabled = free) { Text("听本句") }
+                    DemoButton(audio, line.en, "听本句", free)
                     TextButton({ chosen = if (chosen == index) -1 else index }, enabled = free) {
                         Text(if (chosen == index) "收起" else "练本句")
                     }

@@ -44,8 +44,8 @@ class Training(val db: EnglishDatabase, private val binding: String = "") {
     suspend fun demonstrate(card: Card): Boolean {
         var first = false
         change(card) {
-            if (it.phase == Phase.LISTEN && !it.demonstrated) first = true
-            it.copy(demonstrated = true)
+            first = it.phase == Phase.LISTEN && !it.demonstrated
+            if (first) it.copy(demonstrated = true) else it
         }
         return first
     }
@@ -122,7 +122,7 @@ class Training(val db: EnglishDatabase, private val binding: String = "") {
         if (job != null) dao.add(job)
         val current = dao.current(scene.id)
         if (scene.step == Step.TRAIN && current != null && current.currentItemId == target.item &&
-            current.phase == Phase.LISTEN) dao.put(current.copy(phase = Phase.SPOKEN, demonstrated = true))
+            current.phase == Phase.LISTEN) dao.put(current.copy(phase = Phase.SPOKEN))
         dao.step(scene.id, if (target.type == "PASSAGE") Step.COMPLETE else scene.step)
         pruneAudio(target.id)
         job?.id

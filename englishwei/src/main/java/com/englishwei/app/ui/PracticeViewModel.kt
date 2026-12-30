@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.englishwei.app.data.Card
 import com.englishwei.app.data.PracticeSync
 import com.englishwei.app.data.Target
 import com.englishwei.app.data.ServiceError
@@ -30,6 +31,15 @@ class PracticeViewModel @Inject constructor(@ApplicationContext private val cont
     fun autoplay(value: Boolean) {
         auto = value
         prefs.edit().putBoolean("auto", value).apply()
+    }
+
+    // A playback callback must never occupy the edit lock and drop a user's recording.
+    fun played(card: Card) {
+        viewModelScope.launch {
+            try { training.demonstrate(card) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { problem = "示范播放记录未保存，可以继续跟读。" }
+        }
     }
 
     fun edit(work: suspend () -> Unit) {

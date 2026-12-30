@@ -1,5 +1,7 @@
 package com.englishwei.app.ui
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -12,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,8 +33,54 @@ fun StudyPanel(dark: Boolean = false, content: @Composable ColumnScope.() -> Uni
 }
 
 @Composable
+fun DemoButton(audio: PracticeAudio, text: String, label: String, enabled: Boolean,
+               onPlayed: () -> Unit = {}) {
+    val playing = audio.speaking == text
+    TextButton({
+        if (playing) audio.stop() else audio.say(text, onPlayed)
+    }, enabled = enabled && audio.foreground && audio.voiceStatus == PracticeAudio.VoiceStatus.READY) {
+        Text(if (playing) "停止播放" else label)
+    }
+}
+
+@Composable
+private fun ReplayButton(audio: PracticeAudio, id: String, label: String, enabled: Boolean) {
+    val playing = audio.replaying == id
+    TextButton({ if (playing) audio.stop() else audio.replay(id) }, enabled = enabled) {
+        Text(if (playing) "停止回放" else label)
+    }
+}
+
+@Composable
+fun VoiceHelp(audio: PracticeAudio) {
+    val context = LocalContext.current
+    when (audio.voiceStatus) {
+        PracticeAudio.VoiceStatus.READY -> return
+        PracticeAudio.VoiceStatus.LOADING -> {
+            Text("正在准备英文示范…", color = Muted)
+            return
+        }
+        PracticeAudio.VoiceStatus.MISSING ->
+            Text("未找到离线英语语音。请在系统语音设置中安装或选择英语语音包。仍可录音和回听。", color = Muted)
+        PracticeAudio.VoiceStatus.FAILED ->
+            Text("英文示范暂时无法播放，请重新检测语音引擎。仍可录音和回听。", color = Muted)
+    }
+    Row {
+        TextButton({
+            val opened = runCatching {
+                context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+            }.isSuccess
+            if (!opened) {
+                Toast.makeText(context, "请在系统设置中搜索“文字转语音”", Toast.LENGTH_LONG).show()
+            }
+        }, enabled = audio.recording == null) { Text("语音设置") }
+        TextButton({ audio.checkVoice() }, enabled = audio.recording == null) { Text("重新检测") }
+    }
+}
+
+@Composable
 fun SpeechPanel(target: Target, attempts: List<Attempt>, jobs: List<PendingJob>, vm: PracticeViewModel,
-                audio: PracticeAudio, allowDemo: Boolean = true) {
+                audio: PracticeAudio, allowDemo: Boolean = true, onDemo: () -> Unit = {}) {
     val attempt = attempts.firstOrNull { it.active && it.targetId == target.id && it.kind == "SPEECH" }
     val recording = audio.recording == target
     val free = audio.recording == null
@@ -73,15 +122,15 @@ fun SpeechPanel(target: Target, attempts: List<Attempt>, jobs: List<PendingJob>,
                     else -> "开始录音"
                 })
             }
-            if (allowDemo) TextButton({ audio.say(target.text) }, enabled = free) { Text("听示范") }
-            val playable = attempt?.audioId ?: attempts.firstOrNull {
-                it.targetId == target.id && it.audioId != null && it.status == "READY"
-            }?.audioId
-            if (playable != null) TextButton({ audio.replay(playable) }, enabled = free) { Text("听录音") }
+            if (allowDemo) DemoButton(audio, target.text, "听示范", free, onDemo)
+            attempt?.audioId?.let { ReplayButton(audio, it, "听录音", free) }
+        }
+        if (attempt?.audioId == null) {
+            attempts.firstOrNull { it.targetId == target.id && it.status == "READY" && it.audioId != null }
+                ?.audioId?.let { ReplayButton(audio, it, "听上次有效录音", free) }
         }
         Text(if (vm.sync.online) "开始录音即同意将本次录音和目标英文交给讯飞评测。断网时保存在本机，联网后自动补评。"
             else "本机练习只保存录音，开启在线服务后也不会补传这次录音。重新录音会替换这项的待评任务。", style = MaterialTheme.typography.bodySmall, color = Muted)
-        if (audio.available == false && allowDemo) Text("请在系统语音设置安装离线英语语音包。", color = Muted)
         audio.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }
@@ -154,10 +203,12 @@ private fun TrainingScreen(vm: PracticeViewModel, card: Card, count: Int, p: Tra
     val ink = attempts.filter { it.targetId == item.id && it.kind == "INK" }
     val free = audio.recording == null && !vm.busy
     val training = vm.training
-    LaunchedEffect(audio.available, p.phase) {
-        if (p.phase == Phase.LISTEN && !p.demonstrated && (audio.available != null || !vm.auto)) {
-            val play = vm.auto && audio.available == true
-            if (training.demonstrate(card) && play && audio.recording == null) audio.say(word)
+    val markDemo = { vm.played(card) }
+    LaunchedEffect(audio.voiceStatus, audio.foreground, p.phase, vm.auto) {
+        if (p.phase == Phase.LISTEN && mayAutoRead(vm.auto, p.demonstrated,
+                audio.voiceStatus == PracticeAudio.VoiceStatus.READY, audio.foreground,
+                audio.recording != null || audio.speaking != null || audio.replaying != null)) {
+            audio.say(word, markDemo)
         }
     }
     DisposableEffect(item.id) { onDispose { audio.stop() } }
@@ -191,7 +242,8 @@ private fun TrainingScreen(vm: PracticeViewModel, card: Card, count: Int, p: Tra
                 StudyPanel {
                     Text(example.en, fontSize = 19.sp, lineHeight = 27.sp)
                     Text(example.zh.ifEmpty { "正在等待单句翻译" }, color = Muted)
-                    TextButton({ audio.say(example.en) }, enabled = free) { Text("听例句") }
+                    DemoButton(audio, example.en, "听例句", free)
+                    VoiceHelp(audio)
                 }
             } else {
                 LocalPhoto(photo, Modifier.fillMaxWidth().height(110.dp).clip(Rounded), 720, "圈选图")
@@ -200,11 +252,11 @@ private fun TrainingScreen(vm: PracticeViewModel, card: Card, count: Int, p: Tra
                 if (phrase) Text(example.gap(item), fontSize = 18.sp)
                 if (example.zh.isNotBlank()) Text(hideTarget(example.zh, word), color = Muted)
                 speech?.audioId?.let { id ->
-                    TextButton({ audio.replay(id) }, enabled = free) { Text("听我的跟读") }
+                    ReplayButton(audio, id, "听我的跟读", free)
                 }
             }
             if (!writing || speech?.status == "INVALID")
-                SpeechPanel(target, attempts, jobs, vm, audio, !writing)
+                SpeechPanel(target, attempts, jobs, vm, audio, !writing, markDemo)
             if (writing) WriteStep(vm, card, p, audio, editing) { editing = it }
             if (!writing) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("新卡自动朗读", Modifier.weight(1f), color = Muted)
@@ -262,11 +314,13 @@ private fun WriteStep(vm: PracticeViewModel, card: Card, p: TrainingProgress, au
             }
         }
         if (editing >= 0) TextButton({ editWord(-1) }, enabled = free) { Text("取消重写") }
+        VoiceHelp(audio)
         Row {
-            TextButton({
-                audio.say(card.item.surface)
-                vm.edit { vm.training.hint(card, 1) }
-            }, enabled = free) { Text("重听") }
+            if (audio.voiceStatus == PracticeAudio.VoiceStatus.READY) {
+                DemoButton(audio, card.item.surface, "重听", free) { vm.edit { vm.training.hint(card, 1) } }
+            } else if (p.hintLevel == 0) {
+                TextButton({ vm.edit { vm.training.hint(card, 2) } }, enabled = free) { Text("看首字母") }
+            }
             if (p.hintLevel >= 1) TextButton({ vm.edit { vm.training.hint(card, 2) } }, enabled = free) {
                 Text("看首字母")
             }
