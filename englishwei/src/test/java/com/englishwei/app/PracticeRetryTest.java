@@ -20,6 +20,17 @@ public final class PracticeRetryTest {
         return PracticeRetry.failure(NOW, failures, status, code, at, new IOException(code), false);
     }
 
+    @org.junit.Test public void missingAssessmentSetupDoesNotRetryTheRecording() {
+        for (int failures : new int[]{0, 2, 5}) {
+            PracticeRetry paused = server(failures, 503, "ASSESS_NOT_CONFIGURED", NOW + 60000);
+            check(paused.reason == Reason.MANUAL && !paused.automatic());
+            check(paused.failures == failures && paused.eligibleAt == 0L);
+        }
+        check(server(0, 503, "SERVICE_UNAVAILABLE", NOW + 60000).automatic());
+        check(!PracticeRetry.maySubmitAfterLookup(503, "ASSESS_NOT_CONFIGURED"));
+        check(PracticeRetry.shouldLookUp("ASSESS", NOW, 0));
+    }
+
     @org.junit.Test public void quotaKeepsFailuresAndUsesTheServerDeadline() {
         long midnight = NOW + 81_000_000L;
         PracticeRetry r = server(5, 429, "DAILY_QUOTA_EXCEEDED", midnight);

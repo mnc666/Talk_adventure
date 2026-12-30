@@ -30,6 +30,9 @@ public final class PracticeRetry {
     public static PracticeRetry failure(long now, int failures, int status, String code,
                                         long retryAt, Throwable problem, boolean offline) {
         int count = Math.max(0, failures);
+        // Missing server configuration will not improve by resending the same recording.
+        if (status == 503 && "ASSESS_NOT_CONFIGURED".equals(code))
+            return new PracticeRetry(Reason.MANUAL, count, 0L);
         if (status == 429 && "DAILY_QUOTA_EXCEEDED".equals(code)) {
             // Missing or stale resetAt must not cause a tight loop, even with a skewed phone clock.
             long at = retryAt > now ? retryAt : now + 15 * MINUTE;

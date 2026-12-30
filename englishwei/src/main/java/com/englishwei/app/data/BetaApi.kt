@@ -51,6 +51,7 @@ fun serviceMessage(e: Throwable, feature: String = ""): String = when (e) {
         }
         "RATE_LIMITED" -> "请求较多，请稍后重试。"
         "UNCLEAR", "BAD_IMAGE" -> "看不清圈内物体，请重新拍摄并圈选。"
+        "ASSESS_NOT_CONFIGURED" -> "发音评测服务尚未配置。录音已保存在本机，可以继续练习，服务开通后请手动提交评测。"
         "INVALID_AUDIO" -> "录音无效，请补录。"
         "CONSENT_REQUIRED", "CONSENT_REVOKED", "CANCELLED" -> "字幕授权已失效，请检查本条视频的授权。"
         "NO_USABLE_CUES" -> "没有与这条视频时间匹配的字幕，原视频仍可正常播放。"

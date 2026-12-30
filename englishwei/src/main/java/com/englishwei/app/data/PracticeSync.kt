@@ -312,7 +312,7 @@ class PracticeSync @Inject constructor(
             // A retryable provider refusal may have released the reservation. Check by request
             // before deciding to send again, even if the original job ID was known.
             val lookUpAgain = failure?.status == 503 &&
-                failure.code in setOf("SERVICE_UNAVAILABLE", "JOB_EXPIRED")
+                failure.code in setOf("SERVICE_UNAVAILABLE", "JOB_EXPIRED", "ASSESS_NOT_CONFIGURED")
             save(grant, job, job.copy(reason = reason, state = if (retry.automatic()) "QUEUED" else "BLOCKED",
                 nextEligibleAt = retry.eligibleAt, retryCount = retry.failures,
                 remoteId = if (lookUpAgain) "" else job.remoteId))
