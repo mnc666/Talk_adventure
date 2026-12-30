@@ -97,6 +97,7 @@ fun InkPad(enabled: Boolean, confirm: (String) -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var reading by remember { mutableStateOf(false) }
+    var needsModel by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     var recognizer by remember { mutableStateOf<DigitalInkRecognizer?>(null) }
     val view = remember { InkSurface(context) {
@@ -106,6 +107,7 @@ fun InkPad(enabled: Boolean, confirm: (String) -> Unit) {
     DisposableEffect(retry) {
         var active = true
         error = null
+        needsModel = false
         runCatching {
             val language = requireNotNull(DigitalInkRecognitionModelIdentifier.fromLanguageTag("en-US"))
             val model = DigitalInkRecognitionModel.builder(language).build()
@@ -118,8 +120,10 @@ fun InkPad(enabled: Boolean, confirm: (String) -> Unit) {
                 if (active) error = "英语手写模型不可用。请联网下载，完成后可以离线识别。"
             }
             manager.isModelDownloaded(model).addOnSuccessListener { exists ->
+                if (!active) return@addOnSuccessListener
                 if (exists) ready()
-                else if (active) manager.download(model, DownloadConditions.Builder().build())
+                else if (retry == 0) needsModel = true
+                else manager.download(model, DownloadConditions.Builder().build())
                     .addOnSuccessListener { ready() }.addOnFailureListener { failure() }
             }.addOnFailureListener { failure() }
         }.onFailure { error = "无法初始化英语手写模型，请检查 Google Play 服务。" }
@@ -146,11 +150,17 @@ fun InkPad(enabled: Boolean, confirm: (String) -> Unit) {
             Text(if (reading) "识别中…" else "识别笔迹")
         }
     }
-    if (recognizer == null && error == null) Text("准备英语手写模型，首次使用需要联网。", color = Muted)
-    error?.let {
-        Text(it, color = MaterialTheme.colorScheme.error)
-        if (recognizer == null) TextButton({ retry++ }) { Text("重新下载") }
-    }
+    if (recognizer == null) {
+        if (needsModel || error != null) {
+            Text("英文模型由 Google ML Kit 提供，下载需要联网。完成后可离线识别笔迹。", color = Muted)
+            OutlinedButton({ needsModel = false; error = null; retry++ }, enabled = enabled,
+                modifier = Modifier.fillMaxWidth()) { Text(if (needsModel) "下载英文手写模型" else "重新检查并下载") }
+        } else {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(if (retry == 0) "正在检查本机模型…" else "正在准备英文手写模型…", color = Muted)
+        }
+    } else Text("英文模型已就绪 · 本机识别", color = Muted)
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     if (choices.isNotEmpty()) {
         Text("选出实际写下的单词，识别有误可重写。", color = Muted)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
