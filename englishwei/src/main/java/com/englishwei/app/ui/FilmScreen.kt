@@ -35,6 +35,8 @@ import com.englishwei.app.data.CaptionCue
 import com.englishwei.app.data.ServiceError
 import com.englishwei.app.domain.CaptionDisplay
 import com.englishwei.app.domain.validateTimes
+import com.englishwei.app.media.VideoSettings
+import com.englishwei.app.media.savedPlaybackPosition
 import com.englishwei.app.media.videoFile
 import kotlinx.coroutines.delay
 
@@ -43,19 +45,22 @@ import kotlinx.coroutines.delay
 fun FilmScreen(vm: PracticeViewModel, api: BetaApi, id: String, back: () -> Unit) {
     val instance by remember(id) { vm.dao.watchVideo(id) }.collectAsStateWithLifecycle(null)
     val video = instance ?: return
-    val cues by remember(id) { vm.dao.captions(id) }.collectAsStateWithLifecycle(emptyList())
+    val rows by remember(id) { vm.dao.captions(id) }.collectAsStateWithLifecycle(null)
+    val cues = rows ?: return
     val jobs by remember(id) { vm.dao.jobs(id) }.collectAsStateWithLifecycle(emptyList())
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
+    val mix = remember(video.mediaId) { FilmMix(context, video.mediaId) }
+    val restored by produceState<VideoSettings?>(null, mix) { value = mix.restore() }
+    val initial = restored ?: return
     val player = remember(id, owner) {
         ExoPlayer.Builder(context).setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true).build()
     }
-    val mix = remember(video.mediaId) { FilmMix(context, video.mediaId) }
-    var position by rememberSaveable(id) { mutableLongStateOf(0L) }
+    var position by rememberSaveable(id) { mutableLongStateOf(savedPlaybackPosition(initial.positionMs, video.durationMs)) }
     var tab by rememberSaveable(id) { mutableIntStateOf(0) }
-    var showEnglish by rememberSaveable(id) { mutableStateOf(true) }
-    var showChinese by rememberSaveable(id) { mutableStateOf(true) }
+    var showEnglish by rememberSaveable(id) { mutableStateOf(initial.english) }
+    var showChinese by rememberSaveable(id) { mutableStateOf(initial.chinese) }
     val display = CaptionDisplay(showEnglish, showChinese)
     var unavailable by remember(id) { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<CaptionCue?>(null) }
@@ -81,7 +86,7 @@ fun FilmScreen(vm: PracticeViewModel, api: BetaApi, id: String, back: () -> Unit
             }
         }
     }
-    val showing by remember(cues) {
+    val showing by remember(id, cues) {
         derivedStateOf { cues.firstOrNull { position >= it.startMs && position < it.endMs } }
     }
     val text = showing?.let { display.lines(it.english, it.chinese) }
@@ -106,7 +111,7 @@ fun FilmScreen(vm: PracticeViewModel, api: BetaApi, id: String, back: () -> Unit
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Bar("视频回看", back)
+        FilmActions(player, mix, display, video.durationMs, cues, mix.loaded && !vm.busy && !failure, back)
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
             AndroidView({ PlayerView(it).apply { this.player = player } }, Modifier.fillMaxSize())
             if (text != null && !text.empty) Column(Modifier.align(Alignment.BottomCenter)
@@ -157,7 +162,7 @@ fun FilmScreen(vm: PracticeViewModel, api: BetaApi, id: String, back: () -> Unit
                 if (cues.isNotEmpty()) {
                     val done = cues.count { it.chinese.isNotBlank() }
                     Text("已转写 ${cues.size} 句 · 中文已完成 $done/${cues.size}", color = Pine)
-                    if (done < cues.size) LinearProgressIndicator(done.toFloat() / cues.size, Modifier.fillMaxWidth())
+                    if (done < cues.size) LinearProgressIndicator(progress = { done.toFloat() / cues.size }, modifier = Modifier.fillMaxWidth())
                 }
                 TextButton({ vm.edit { vm.sync.consent(id, false) } }) { Text("撤回字幕授权") }
                 jobs.firstOrNull { it.type != "REVOKE" && it.state == "QUEUED" && vm.sync.matches(it.bindingId) }?.let {

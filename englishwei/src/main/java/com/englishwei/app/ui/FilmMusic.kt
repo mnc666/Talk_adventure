@@ -24,23 +24,49 @@ import com.englishwei.app.domain.musicDrifted
 import com.englishwei.app.domain.musicPosition
 import com.englishwei.app.media.MusicTrack
 import com.englishwei.app.media.VideoMusic
+import com.englishwei.app.media.VideoSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-internal class FilmMix(context: Context, id: String) {
+internal class FilmMix(context: Context, val id: String) {
     private val storage = VideoMusic(context, id)
-    private val settings = context.getSharedPreferences("film-mix", Context.MODE_PRIVATE)
-    private val key = "music-$id"
-    var gain by mutableFloatStateOf(settings.getFloat(key, .2f).coerceIn(0f, 1f))
+    private val legacy = context.getSharedPreferences("film-mix", Context.MODE_PRIVATE)
+    private var saved = VideoSettings(true, true, .2f, 0L)
+    var gain by mutableFloatStateOf(.2f)
+    var loaded by mutableStateOf(false)
+        private set
     var track by mutableStateOf<MusicTrack?>(null)
         private set
     var busy by mutableStateOf(false)
         private set
     var problem by mutableStateOf<String?>(null)
 
-    fun saveGain() { settings.edit().putFloat(key, gain).apply() }
+    suspend fun restore(): VideoSettings {
+        try {
+            saved = storage.loadSettings() ?: saved.copy(
+                gain = legacy.getFloat("music-$id", .2f).takeIf { it in 0f..1f } ?: .2f)
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { problem = "无法读取上次保存的设置，请检查存储空间。" }
+        gain = saved.gain
+        return saved
+    }
+
+    suspend fun save(settings: VideoSettings) {
+        storage.saveSettings(settings)
+        saved = settings
+    }
+
+    suspend fun saveGain() {
+        if (busy || !loaded) return
+        busy = true
+        try {
+            save(saved.copy(gain = gain))
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { problem = "音量未保存，请点击右上角保存重试。" }
+        finally { busy = false }
+    }
 
     suspend fun load() = update { storage.load() }
     suspend fun replace(uri: Uri) = update { storage.replace(uri) }
@@ -52,6 +78,7 @@ internal class FilmMix(context: Context, id: String) {
         problem = null
         try {
             track = change()
+            loaded = true
         } catch (e: CancellationException) {
             throw e
         } catch (_: IllegalArgumentException) {
@@ -127,7 +154,8 @@ internal fun MusicPanel(video: Player, mix: FilmMix, modifier: Modifier = Modifi
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("配乐音量")
                 Slider(mix.gain, { mix.gain = it }, Modifier.weight(1f).padding(horizontal = 8.dp)
-                    .semantics { contentDescription = "配乐音量" }, onValueChangeFinished = mix::saveGain)
+                    .semantics { contentDescription = "配乐音量" }, enabled = !mix.busy,
+                    onValueChangeFinished = { scope.launch { mix.saveGain() } })
                 Text("${(mix.gain * 100).roundToInt()}%")
             }
         } else {
@@ -148,6 +176,6 @@ internal fun MusicPanel(video: Player, mix: FilmMix, modifier: Modifier = Modifi
         }
         if (mix.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         mix.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Text("配乐仅在本机回看时播放，保留原视频和人声。生成字幕时不会发送配乐。", color = Muted)
+        Text("导出时会混合原声和配乐，音量调到 0 可只保留原声。生成字幕时不会发送配乐。", color = Muted)
     }
 }
