@@ -143,14 +143,20 @@ private fun Entry(vm: ExploreViewModel, scene: Summary, open: (String) -> Unit) 
 }
 
 @Composable
-fun HomeScreen(vm: ExploreViewModel, camera: () -> Unit, open: (String) -> Unit) {
+fun HomeScreen(vm: ExploreViewModel, settings: () -> Unit, tryInk: () -> Unit, camera: () -> Unit, open: (String) -> Unit) {
+    val grant by vm.beta.grants.collectAsStateWithLifecycle()
+    val access by vm.beta.access.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val due by vm.due.collectAsStateWithLifecycle(0)
     val fresh by vm.fresh.collectAsStateWithLifecycle(0)
     HomeContent(
         level = vm.level, ready = vm.ready, busy = vm.busy,
         history = history, due = due, fresh = fresh,
-        configured = vm.activated, configure = { vm.showAccess = true },
+        service = when {
+            grant == null -> "本机模式"
+            access.active -> "内测用量"
+            else -> "激活内测"
+        }, configure = { vm.showAccess = true }, settings = settings, tryInk = tryInk,
         choose = vm::choose, start = if (vm.ready) camera else vm::prepare
     ) { scene -> Entry(vm, scene, open) }
 }
@@ -159,7 +165,7 @@ fun HomeScreen(vm: ExploreViewModel, camera: () -> Unit, open: (String) -> Unit)
 private fun HomeContent(
     level: Level, ready: Boolean, busy: Boolean,
     history: List<Summary>, due: Int, fresh: Int,
-    configured: Boolean, configure: () -> Unit,
+    service: String, configure: () -> Unit, settings: () -> Unit, tryInk: () -> Unit,
     choose: (Level) -> Unit, start: () -> Unit,
     entry: @Composable (Summary) -> Unit
 ) {
@@ -169,15 +175,18 @@ private fun HomeContent(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("英语味", fontSize = 25.sp, fontWeight = FontWeight.Black, color = Pine)
                 Spacer(Modifier.weight(1f))
-                TextButton(configure, enabled = !busy) {
-                    Icon(Icons.Filled.Settings, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(if (configured) "内测资格与用量" else "激活内测")
-                }
+                TextButton(configure, enabled = !busy) { Text(service) }
+                IconButton(settings, enabled = !busy) { Icon(Icons.Filled.Settings, "设置与隐私", tint = Pine) }
             }
         }
         item { StartCard(level, ready, busy, choose, start) }
-        item { Heading("继续上次") }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Heading("继续上次")
+                Spacer(Modifier.weight(1f))
+                TextButton(tryInk, enabled = !busy) { Text("英文手写练习") }
+            }
+        }
         item {
             history.firstOrNull { it.step != Step.COMPLETE || it.invalid }?.let { entry(it) }
                 ?: Text(if (history.isEmpty()) "拍下第一张照片后，可以从这里接着学。" else "练习已完成，去最近照片回看。", color = Muted)
@@ -203,6 +212,7 @@ private fun HomeContent(
             Text("还没有照片。试着圈出桌上的一件物品。", color = Muted)
         }
         items(history, key = { it.id }) { entry(it) }
+        item { FilingLink() }
     }
 }
 
@@ -215,7 +225,7 @@ private fun HomeScreenPreview() {
             HomeContent(
                 level = level, ready = true, busy = false,
                 history = emptyList(), due = 0, fresh = 0,
-                configured = false, configure = {}, choose = { level = it }, start = {}, entry = {}
+                service = "本机模式", configure = {}, settings = {}, tryInk = {}, choose = { level = it }, start = {}, entry = {}
             )
         }
     }

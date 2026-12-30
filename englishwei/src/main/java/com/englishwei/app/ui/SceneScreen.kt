@@ -31,6 +31,9 @@ import com.englishwei.app.domain.Kind
 fun SceneScreen(vm: ExploreViewModel, practice: PracticeViewModel, id: String, back: () -> Unit,
                 retake: () -> Unit, capture: () -> Unit, watch: (String) -> Unit) {
     val record by remember(id) { vm.store.observe(id) }.collectAsStateWithLifecycle(null)
+    val grant by vm.beta.grants.collectAsStateWithLifecycle()
+    val access by vm.beta.access.collectAsStateWithLifecycle()
+    val canDescribe = grant != null && access.active
     val scene = record
     val leave = { vm.cancel(id); back() }
     BackHandler(onBack = leave)
@@ -62,15 +65,15 @@ fun SceneScreen(vm: ExploreViewModel, practice: PracticeViewModel, id: String, b
                     OutlinedButton({ vm.cancel(id) }) { Text("停止等待") }
                 } else {
                     Text(vm.failure?.takeIf { it.first == id }?.second ?:
-                        if (vm.activated) "已保存圈选图，可以继续识图。" else "已保存在本机，请使用个人邀请码激活。")
-                    if (vm.activated) {
+                        if (canDescribe) "已保存圈选图，可以继续识图。" else "圈选图已保存在本机。开启在线服务并激活后，请手动识图。")
+                    if (canDescribe) {
                         Text("仅发送圈选图和难度。成功生成一份原文消耗一次识图额度。", color = Muted)
                         Button({ vm.generate(id) }, enabled = vm.requesting == null,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("重新识图") }
                     }
                     OutlinedButton({ vm.showAccess = true }, enabled = vm.requesting == null,
                         modifier = Modifier.fillMaxWidth()) {
-                        Text(if (vm.activated) "内测资格与用量" else "激活内测")
+                        Text(if (canDescribe) "内测资格与用量" else if (grant == null) "了解并开启在线服务" else "激活内测")
                     }
                     TextButton(retake) { Text("重新拍照") }
                 }

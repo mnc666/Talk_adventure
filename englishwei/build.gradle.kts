@@ -11,6 +11,11 @@ require(serviceUrl.isEmpty() || serviceUrl.matches(Regex("https://[a-zA-Z0-9-]+(
     !serviceUrl.substringAfter("://").substringBefore('/').substringBefore(':').all { it.isDigit() || it == '.' }) {
     "englishwei.url must be an HTTPS base URL ending with /"
 }
+// Use the actual App filing number once assigned. Keep unfiled internal builds blank.
+val appFiling = providers.gradleProperty("englishwei.icp").orElse("").get().trim()
+require(appFiling.isEmpty() || appFiling.matches(Regex("[一-龥]{1,3}ICP备[0-9]{6,12}号-[0-9]{1,6}A"))) {
+    "englishwei.icp must be the issued App filing number, including the final A"
+}
 android {
     namespace = "com.englishwei.app"
     compileSdk = 35
@@ -18,8 +23,9 @@ android {
         applicationId = "com.englishwei.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.1-beta"
+        versionCode = 5
+        versionName = "0.3.2-beta"
+        buildConfigField("String", "APP_FILING", "\"$appFiling\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SERVICE_URL", "\"$serviceUrl\"")
     }

@@ -46,10 +46,13 @@ fun SpeechPanel(target: Target, attempts: List<Attempt>, jobs: List<PendingJob>,
                     Text("发音 ${attempt.score} 分", color = Pine, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text(attempt.detail)
                 }
+                "LOCAL" -> Text("录音仅保存在本机。需要评分时，开启在线服务后重新跟读。", color = Pine)
                 "INVALID" -> Text(attempt.detail + "，请补录。", color = MaterialTheme.colorScheme.error)
                 else -> {
                     Text("录音已保存 · 待评分", color = Pine, fontWeight = FontWeight.Bold)
-                    if (attempt.status == "PENDING") Text(attempt.detail.ifBlank { "联网后自动补评，不影响继续练习。" }, color = Muted)
+                    if (attempt.status == "PENDING") Text(if (vm.sync.online)
+                        attempt.detail.ifBlank { "联网后自动补评，不影响继续练习。" }
+                        else "在线服务已暂停，待评任务保留在本机。", color = Muted)
                     if (attempt.status == "BLOCKED") {
                         Text(attempt.detail, color = Muted)
                         jobs.firstOrNull { it.targetId == attempt.id && vm.sync.matches(it.bindingId) }?.let { job ->
@@ -76,7 +79,8 @@ fun SpeechPanel(target: Target, attempts: List<Attempt>, jobs: List<PendingJob>,
             }?.audioId
             if (playable != null) TextButton({ audio.replay(playable) }, enabled = free) { Text("听录音") }
         }
-        Text("开始录音即同意将本次录音和目标英文交给讯飞评测。断网时保存在本机，联网后自动补评。", style = MaterialTheme.typography.bodySmall, color = Muted)
+        Text(if (vm.sync.online) "开始录音即同意将本次录音和目标英文交给讯飞评测。断网时保存在本机，联网后自动补评。"
+            else "本机练习只保存录音，开启在线服务后也不会补传这次录音。重新录音会替换这项的待评任务。", style = MaterialTheme.typography.bodySmall, color = Muted)
         if (audio.available == false && allowDemo) Text("请在系统语音设置安装离线英语语音包。", color = Muted)
         audio.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
@@ -98,7 +102,7 @@ fun StudyScreen(vm: PracticeViewModel, scene: Exploration, photo: File, leave: (
         }
     }
     LaunchedEffect(id, cards) {
-        if (cards == null) return@LaunchedEffect
+        if (cards == null || !vm.sync.online) return@LaunchedEffect
         for ((index, line) in lines.withIndex()) if (line.zh.isEmpty()) vm.training.lineTranslation(id, index)
         vm.sync.schedule()
     }
@@ -120,7 +124,7 @@ fun StudyScreen(vm: PracticeViewModel, scene: Exploration, photo: File, leave: (
         vm.problem?.let {
             Text(it, Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.error)
         }
-        jobs.firstOrNull { it.type == "LINE" && it.state == "BLOCKED" }?.let { job ->
+        jobs.firstOrNull { it.type == "LINE" && it.state == "BLOCKED" && vm.sync.matches(it.bindingId) }?.let { job ->
             TextButton({ vm.edit { vm.sync.retry(job.id) } }) { Text("单句翻译暂不可用 · 重试") }
         }
         if (scene.step == Step.TRAIN && p != null && current != null) {

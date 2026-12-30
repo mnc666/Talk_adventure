@@ -48,12 +48,13 @@ class PracticeViewModel @Inject constructor(@ApplicationContext private val cont
     }
 
     fun save(target: Target, data: ByteArray) = edit {
+        val submit = sync.online
         withContext(Dispatchers.IO + NonCancellable) {
             val file = context.audioFile(UUID.randomUUID().toString())
             try {
                 file.parentFile?.mkdirs()
                 file.writeBytes(data)
-                training.record(target, file)
+                if (submit && sync.online) training.record(target, file) else training.recordLocal(target, file)
             } catch (e: Exception) {
                 file.delete()
                 throw e

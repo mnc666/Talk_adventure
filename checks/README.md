@@ -34,7 +34,9 @@ python -B checks/test_accounting.py -v
 
 ## 设备与云端验收边界
 
-`checks/android/BetaFlowDeviceTest.kt` 是独立 QA 应用的附加测试源。常规 APK 不加载它。该用例限定测试 ID `com.englishwei.app.betaqa`、仅测试包信任的本地证书及两份临时样本邀请码。不要在原应用、生产服务或真实邀请码上运行。设备测试须先确认安装，不能清除用户原应用的数据。
+`checks/android/BetaFlowDeviceTest.kt` 和同目录的 `LocalModeDeviceTest.kt` 是独立 QA 应用的附加测试源。常规 APK 不加载它们。该用例限定测试 ID `com.englishwei.app.betaqa`、仅测试包信任的本地证书及两份临时样本邀请码。不要在原应用、生产服务或真实邀请码上运行。设备测试须先确认安装，不能清除用户原应用的数据。
+
+用全新安装的测试包先单独运行 `LocalModeDeviceTest`，保持屏幕解锁，核对本机选择、两份说明和未主动下载时的模型状态。随后运行 `BetaFlowDeviceTest`，测试服务仅使用本机样本，保持设备有可用网络以便 WorkManager 恢复待办。测试检查拒绝授权时的网络拦截、旧任务失效、重新开启后自动补评、本机录音不补传、额度及换绑隔离。两项都不使用真实供应商或真实学习记录。
 
 | 产品验收 | 本地验证范围 | 还需实测 |
 | --- | --- | --- |

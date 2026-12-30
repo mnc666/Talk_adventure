@@ -89,13 +89,13 @@ fun CropScreen(vm: ExploreViewModel, retake: () -> Unit) {
             } else {
                 Text(if (vm.activated)
                     "确认后仅发送上方圈选图和难度，由内测服务调用豆包识图。请避开隐私信息，原图将在本机清除。"
-                else "尚未激活内测。确认后只保存圈选图并清除原图，激活后可手动重新识图。",
+                else "确认后只保存圈选图并清除原图。开启在线服务并激活后，可从最近照片手动识图。",
                     style = MaterialTheme.typography.bodySmall, color = Color.White)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(vm::revise, enabled = !vm.busy) { Text("重新圈选", color = Lime) }
                     Spacer(Modifier.weight(1f))
                     Button(vm::confirm, enabled = !vm.busy) {
-                        Text(if (vm.activated) "确认并识图" else "保存并激活内测")
+                        Text(if (vm.activated) "确认并识图" else "保存到本机")
                     }
                 }
             }

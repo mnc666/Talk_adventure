@@ -45,9 +45,17 @@ class MainActivity : ComponentActivity() {
                         }
                         NavHost(nav, "home") {
                             composable("home") {
-                                HomeScreen(vm, camera = { nav.navigate("camera") { launchSingleTop = true } },
+                                HomeScreen(vm, settings = { nav.navigate("settings") { launchSingleTop = true } },
+                                    tryInk = { nav.navigate("handwriting") { launchSingleTop = true } },
+                                    camera = { nav.navigate("camera") { launchSingleTop = true } },
                                     open = { nav.navigate("scene/$it") { launchSingleTop = true } })
                             }
+                            composable("settings") {
+                                SettingsScreen(vm, practice, { nav.popBackStack() }) {
+                                    nav.navigate("handwriting") { launchSingleTop = true }
+                                }
+                            }
+                            composable("handwriting") { HandwritingPractice { nav.popBackStack() } }
                             composable("camera") { CameraScreen(vm) { nav.popBackStack("home", false) } }
                             composable("crop") {
                                 CropScreen(vm) {
@@ -77,10 +85,10 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(access.binding) {
                             if (access.active && practice.sync.matches(access.binding)) practice.sync.schedule()
                         }
-                        LaunchedEffect(access.revoked) {
-                            if (access.revoked) vm.showAccess = true
-                        }
-                        if (vm.showAccess) BetaDialog(vm.beta, { vm.showAccess = false }) {
+                        val grant by vm.beta.grants.collectAsState()
+                        if (vm.showAccess && grant == null) {
+                            OnlineIntro(vm, practice)
+                        } else if (vm.showAccess) BetaDialog(vm.beta, { vm.showAccess = false }) {
                             // Recreate both view models and the nav back stack for the new binding.
                             startActivity(Intent(this@MainActivity, MainActivity::class.java)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))

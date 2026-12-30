@@ -41,7 +41,7 @@ fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List
                     pending > 0 -> "已完成 · 待评分"
                     else -> "探索完成"
                 })
-                Text("已练 ${cards.size} 项 · 整段录音已提交" + if (pending > 0) " · $pending 项待评分" else "")
+                Text("已练 ${cards.size} 项 · 整段已跟读" + if (pending > 0) " · $pending 项待评分" else "")
             }
             if (invalid.isEmpty()) {
                 Button({ audio.stop(); capture() }, enabled = free, modifier = Modifier.fillMaxWidth()) {
@@ -71,7 +71,7 @@ fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List
                     chosen = if (chosen == index) -1 else index
                 }) {
                     Text(line.en, fontSize = 20.sp, lineHeight = 28.sp)
-                    Text(line.zh.ifEmpty { "等待单句翻译" }, color = Muted)
+                    Text(line.zh.ifEmpty { if (vm.sync.online) "等待单句翻译" else "请参看整段译文" }, color = Muted)
                 }
                 Row {
                     TextButton({ audio.say(line.en) }, enabled = free) { Text("听本句") }
@@ -99,7 +99,7 @@ fun PassagePracticeScreen(vm: PracticeViewModel, scene: Exploration, cards: List
                 }
             }
         }
-        jobs.filter { it.type == "ASSESS" && it.state == "BLOCKED" }.forEach { job ->
+        jobs.filter { it.type == "ASSESS" && it.state == "BLOCKED" && vm.sync.matches(it.bindingId) }.forEach { job ->
             if (all.any { it.id == job.targetId && it.sceneItemId != null }) {
                 TextButton({ vm.edit { vm.sync.retry(job.id) } }, enabled = free) {
                     Text("补评 · " + cards.firstOrNull { c -> all.any {

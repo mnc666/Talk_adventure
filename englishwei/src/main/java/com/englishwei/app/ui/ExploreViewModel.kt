@@ -63,8 +63,8 @@ class ExploreViewModel @Inject constructor(
         }
     }.distinctUntilChanged().flatMapLatest(store::due)
 
-    val activated get() = beta.access.value.active
-    var showAccess by mutableStateOf(!activated)
+    val activated get() = beta.grants.value != null && beta.access.value.active
+    var showAccess by mutableStateOf(false)
 
     init { prepare() }
 
@@ -138,7 +138,7 @@ class ExploreViewModel @Inject constructor(
         val id = withContext(Dispatchers.IO) { photos.confirm(preview.file, level) }
         discard()
         navigation.send("scene/$id")
-        if (activated) generate(id) else showAccess = true
+        if (activated) generate(id)
     }
 
     fun generate(id: String) {

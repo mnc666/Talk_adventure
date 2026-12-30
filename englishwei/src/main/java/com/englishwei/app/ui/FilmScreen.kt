@@ -82,6 +82,7 @@ fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
                     FilterChip(mode == i, { mode = i }, label = { Text(name) })
                 }
             }
+            if (!vm.sync.online) Text("在线服务已暂停，可在本机修改字幕或撤回授权。先前的待办和撤回指令将在重新开启后同步。", color = Muted)
             if (video.consentAt == null) {
                 val withdrawal = jobs.firstOrNull {
                     it.type == "REVOKE" && it.consentVersion == video.revision &&
@@ -100,15 +101,15 @@ fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
                         Text("等待同步撤回，仅发送撤回指令。", color = Muted)
                     }
                 }
-                Button({ player.pause(); consent = true }, enabled = !vm.busy) {
+                Button({ player.pause(); consent = true }, enabled = vm.sync.online && !vm.busy) {
                     Text(if (cues.isEmpty()) "生成同步字幕" else "允许补译字幕")
                 }
             } else {
                 TextButton({ vm.edit { vm.sync.consent(id, false) } }) { Text("撤回字幕授权") }
-                jobs.firstOrNull { it.type != "REVOKE" && it.state == "QUEUED" }?.let {
+                jobs.firstOrNull { it.type != "REVOKE" && it.state == "QUEUED" && vm.sync.matches(it.bindingId) }?.let {
                     Text(it.reason.ifBlank { if (cues.isEmpty()) "等待联网转写，可先看视频。" else "字幕翻译中…" }, color = Muted)
                 }
-                jobs.firstOrNull { it.type != "REVOKE" && it.state == "BLOCKED" }?.let { job ->
+                jobs.firstOrNull { it.type != "REVOKE" && it.state == "BLOCKED" && vm.sync.matches(it.bindingId) }?.let { job ->
                     Text(job.reason, color = Muted)
                     TextButton({ vm.edit { vm.sync.retry(job.id) } }) { Text("继续处理") }
                 }
@@ -134,14 +135,14 @@ fun FilmScreen(vm: PracticeViewModel, id: String, back: () -> Unit) {
         confirmButton = { Button({ consent = false; vm.edit { vm.sync.consent(id, true) } }) { Text("同意并生成") } })
     editing?.let { line ->
         EditCaption(line, cues.getOrNull(line.ordinal - 1)?.endMs ?: 0L,
-            cues.getOrNull(line.ordinal + 1)?.startMs ?: video.durationMs, { editing = null }) { revised ->
-            vm.edit { vm.sync.videos.edit(revised); vm.sync.schedule(); editing = null }
+            cues.getOrNull(line.ordinal + 1)?.startMs ?: video.durationMs, vm.sync.online && video.consentAt != null, { editing = null }) { revised ->
+            vm.edit { vm.sync.videos.edit(revised, translateOnline = vm.sync.online); vm.sync.schedule(); editing = null }
         }
     }
 }
 
 @Composable
-private fun EditCaption(line: CaptionCue, before: Long, after: Long, dismiss: () -> Unit,
+private fun EditCaption(line: CaptionCue, before: Long, after: Long, translate: Boolean, dismiss: () -> Unit,
                         save: (CaptionCue) -> Unit) {
     var en by remember { mutableStateOf(line.english) }
     var zh by remember { mutableStateOf(line.chinese) }
@@ -160,7 +161,7 @@ private fun EditCaption(line: CaptionCue, before: Long, after: Long, dismiss: ()
                 OutlinedTextField(to, { to = it }, Modifier.weight(1f), label = { Text("结束 ms") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
-            Text("范围 $before 至 $after 毫秒，起点须早于终点。改英文后，授权有效时只重译本句。", color = Muted)
+            Text("范围 $before 至 $after 毫秒，起点须早于终点。" + if (translate) "修改英文后只重译本句。" else "修改英文后请手动填写中文。", color = Muted)
         }
     }, confirmButton = {
         Button({ save(line.copy(startMs = start, endMs = end, english = en.trim(), chinese = zh.trim())) },
